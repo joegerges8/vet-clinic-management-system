@@ -33,7 +33,7 @@ The visit status is the backbone: it is how the vet sees who is waiting and how 
 | Calendar | FullCalendar or a custom day/week grid |
 | App hosting | Vercel (runs the Next.js app: screens + server code) |
 
-**Hosting split (decided):** Supabase hosts the database, login, file storage and the WhatsApp reminder sender (pg_cron + Edge Function). Vercel hosts the Next.js app. The app connects to Supabase with the project URL and anon key set as Vercel environment variables.
+**Hosting split (decided):** Supabase hosts the database, login, file storage and the WhatsApp reminder sender (pg_cron + Edge Function). Vercel hosts the Next.js app. The app connects to Supabase with the project URL and publishable key set as Vercel environment variables.
 
 ```
 Staff browser → Vercel (Next.js app) → Supabase (PostgreSQL, auth, storage, reminders) → WhatsApp API

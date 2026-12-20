@@ -15,7 +15,9 @@ See [docs/PLAN.md](docs/PLAN.md) for the full plan.
    supabase link --project-ref <your-project-ref>
    supabase db push
    ```
-   Or paste `supabase/migrations/20261219000000_initial_schema.sql` into the SQL editor and run it.
+   Or paste each file in `supabase/migrations/` into the SQL editor and run them in filename order.
+
+   **Every new table needs two things in its migration:** `enable row level security` with policies, *and* `grant` statements to `authenticated` (see `20261220000000_api_grants.sql`). This project does not grant table access to the API automatically, so a table without grants gives "permission denied" in the app.
 3. Optional: run `supabase/seed.sql` to load a sample price catalog.
 4. Create your first user in **Authentication → Users**, then make them admin in the SQL editor:
    ```sql
@@ -35,7 +37,7 @@ Copy `web/.env.example` to `web/.env.local` and fill in the values (never commit
 
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key, sb_publishable_...>
 ```
 
 Generate TypeScript types from the database (from inside `web/`):
@@ -70,7 +72,7 @@ Cache Components is on (`next.config.ts`): anything that reads the login cookie 
 1. Push the repo to GitHub.
 2. In [vercel.com](https://vercel.com): **Add New → Project**, import this repo.
 3. Set **Root Directory** to `web`. Vercel detects Next.js; keep the default build settings.
-4. In **Environment Variables**, add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, then deploy.
+4. In **Environment Variables**, add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, then deploy.
 5. Optional: in **Settings → Domains**, attach the clinic's own domain.
 6. In Supabase → **Authentication → URL Configuration**, set the Site URL to the Vercel address so login redirects work.
 
