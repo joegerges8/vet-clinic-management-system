@@ -56,3 +56,60 @@ export async function loadBoard(supabase: SupabaseClient<Database>): Promise<Boa
     vetName: v.vet?.full_name || null,
   }));
 }
+
+/** A patient the vet has already treated today (visit finished or closed). */
+export type SeenVisit = {
+  id: string;
+  status: VisitStatus;
+  reason: string;
+  startedAt: string;
+  ownerId: string;
+  ownerName: string;
+  petName: string;
+  species: string;
+  diagnosis: string | null;
+};
+
+/**
+ * Visits this vet started since `sinceIso` (midnight in Beirut) and has finished: newest first.
+ * Lets the vet go back to a patient from earlier in the day without searching.
+ */
+export async function loadSeenToday(
+  supabase: SupabaseClient<Database>,
+  vetId: string,
+  sinceIso: string,
+): Promise<SeenVisit[]> {
+  const { data, error } = await supabase
+    .from("visits")
+    .select(
+      "id, status, reason, consultation_started_at, owner_id, pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis)",
+    )
+    .eq("vet_id", vetId)
+    .in("status", ["ready_for_payment", "closed"])
+    .gte("consultation_started_at", sinceIso)
+    .order("consultation_started_at", { ascending: false });
+  if (error) throw error;
+
+  return (data ?? []).map((v) => ({
+    id: v.id,
+    status: v.status,
+    reason: v.reason,
+    startedAt: v.consultation_started_at ?? "",
+    ownerId: v.owner_id,
+    ownerName: v.owner ? `${v.owner.first_name} ${v.owner.last_name}` : "",
+    petName: v.pet?.name ?? "",
+    species: v.pet?.species ?? "",
+    diagnosis: v.consultation?.diagnosis ?? null,
+  }));
+}
+
+/** Midnight in Beirut on `day` ("YYYY-MM-DD"), as a UTC timestamp. Beirut is UTC+2 or UTC+3 (summer time). */
+export function startOfDayInBeirut(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Beirut", hour: "2-digit", hourCycle: "h23" });
+  for (const offset of [2, 3]) {
+    const candidate = new Date(Date.UTC(y, m - 1, d, -offset));
+    if (hour.format(candidate) === "00") return candidate.toISOString();
+  }
+  return new Date(Date.UTC(y, m - 1, d, -2)).toISOString();
+}

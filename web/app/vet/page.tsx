@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { ListSkeleton } from "@/components/skeletons";
 import { getStaff } from "@/lib/auth";
-import { loadBoard } from "@/lib/board";
+import { loadBoard, loadSeenToday, startOfDayInBeirut } from "@/lib/board";
 import { todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,9 +22,13 @@ export default function VetHome() {
   );
 }
 
-/** Loads the open visits on the server, then hands them to the live list. */
+/** Loads the open visits and the vet's patients of the day on the server, then hands them to the live list. */
 async function Patients() {
   const supabase = await createClient();
-  const [initial, staff] = await Promise.all([loadBoard(supabase), getStaff()]);
-  return <PatientList initial={initial} myId={staff?.id ?? ""} today={todayInBeirut()} />;
+  const staff = await getStaff();
+  const myId = staff?.id ?? "";
+  const today = todayInBeirut();
+  const since = startOfDayInBeirut(today);
+  const [initial, seen] = await Promise.all([loadBoard(supabase), loadSeenToday(supabase, myId, since)]);
+  return <PatientList initial={initial} initialSeen={seen} since={since} myId={myId} today={today} />;
 }
