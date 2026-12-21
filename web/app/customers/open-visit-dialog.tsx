@@ -32,28 +32,23 @@ const QUICK_REASONS = [
   "Grooming",
 ] as const;
 
-export type VetOption = { id: string; name: string };
-
 /**
- * "Open visit" button for a pet, with a dialog to pick the reason and, optionally, a vet.
- * The visit then appears on the waiting board.
+ * "Open visit" button for a pet, with a dialog to pick the reason.
+ * The visit then appears on the waiting board and on every vet's list; the vet who clicks Start takes it.
  */
 export function OpenVisitDialog({
   petId,
   petName,
   allergies,
-  vets,
 }: {
   petId: string;
   petName: string;
   allergies: string | null;
-  vets: VetOption[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
   const [details, setDetails] = useState("");
-  const [vetId, setVetId] = useState("");
   const [error, setError] = useState("");
   const [saving, startSaving] = useTransition();
 
@@ -67,7 +62,6 @@ export function OpenVisitDialog({
   function reset() {
     setChosen([]);
     setDetails("");
-    setVetId("");
     setError("");
   }
 
@@ -77,7 +71,7 @@ export function OpenVisitDialog({
       return;
     }
     startSaving(async () => {
-      const result = await openVisit({ petId, reason, vetId });
+      const result = await openVisit({ petId, reason });
       if ("error" in result) {
         setError(result.error);
         return;
@@ -105,7 +99,7 @@ export function OpenVisitDialog({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Open a visit for {petName}</DialogTitle>
-            <DialogDescription>The visit goes on the waiting list for the vet.</DialogDescription>
+            <DialogDescription>The visit goes on the waiting list; the first free vet takes it.</DialogDescription>
           </DialogHeader>
 
           {allergies && (
@@ -145,23 +139,6 @@ export function OpenVisitDialog({
               }}
               maxLength={400}
             />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor={`vet-${petId}`}>Vet</Label>
-            <select
-              id={`vet-${petId}`}
-              value={vetId}
-              onChange={(e) => setVetId(e.target.value)}
-              className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <option value="">Any vet (first available)</option>
-              {vets.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
           </div>
 
           {error && (

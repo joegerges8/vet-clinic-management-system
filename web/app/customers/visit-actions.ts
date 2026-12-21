@@ -11,7 +11,6 @@ import { OPEN_STATUSES } from "@/lib/visit";
 const openVisitSchema = z.object({
   petId: z.string().refine(isUuid, "Unknown pet."),
   reason: z.string().trim().min(1, "Choose or write a reason for the visit.").max(500, "Keep the reason under 500 characters."),
-  vetId: z.string().refine((v) => v === "" || isUuid(v), "Unknown vet."),
 });
 
 export type OpenVisitInput = z.infer<typeof openVisitSchema>;
@@ -29,7 +28,7 @@ export async function openVisit(input: OpenVisitInput): Promise<OpenVisitResult>
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Check the form and try again." };
   }
-  const { petId, reason, vetId } = parsed.data;
+  const { petId, reason } = parsed.data;
 
   const supabase = await createClient();
   const { data: pet } = await supabase.from("pets").select("owner_id, deceased_at").eq("id", petId).maybeSingle();
@@ -38,7 +37,7 @@ export async function openVisit(input: OpenVisitInput): Promise<OpenVisitResult>
 
   const { data, error } = await supabase
     .from("visits")
-    .insert({ pet_id: petId, reason, vet_id: vetId || null, owner_id: pet.owner_id })
+    .insert({ pet_id: petId, reason, owner_id: pet.owner_id }) // no vet yet: the vet who clicks Start takes it
     .select("id")
     .single();
 

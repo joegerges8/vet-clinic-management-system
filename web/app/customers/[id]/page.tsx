@@ -27,7 +27,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
-  const [{ data: owner }, { data: pets }, { data: visits }, { data: vetRows }, staff, { data: vaccineRows }] = await Promise.all([
+  const [{ data: owner }, { data: pets }, { data: visits }, staff, { data: vaccineRows }] = await Promise.all([
     supabase.from("owner_overview").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("pets")
@@ -43,7 +43,6 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
       .eq("owner_id", id)
       .order("arrived_at", { ascending: false })
       .limit(100),
-    supabase.from("profiles").select("id, full_name").eq("role", "vet").eq("active", true).order("full_name"),
     getStaff(),
     supabase.from("catalog_items").select("id, name, price, unit, vaccine_valid_days").eq("type", "vaccine").eq("active", true).order("name"),
   ]);
@@ -59,7 +58,6 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
     unit: v.unit,
     validDays: v.vaccine_valid_days,
   }));
-  const vets = (vetRows ?? []).map((v) => ({ id: v.id, name: v.full_name || "Vet" }));
   // A pet with an open visit shows its status instead of the "Open visit" button.
   const openVisitOf = new Map(
     (visits ?? []).filter((v) => OPEN_STATUSES.includes(v.status)).map((v) => [v.pet_id, { id: v.id, status: v.status }]),
@@ -161,7 +159,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                       <CancelVisitDialog visitId={openVisitOf.get(pet.id)!.id} petName={pet.name} />
                     </span>
                   ) : (
-                    <OpenVisitDialog petId={pet.id} petName={pet.name} allergies={pet.allergies} vets={vets} />
+                    <OpenVisitDialog petId={pet.id} petName={pet.name} allergies={pet.allergies} />
                   ))}
                 {isVet && <OldVaccineDialog petId={pet.id} vaccines={vaccines} today={today} />}
                 <Link

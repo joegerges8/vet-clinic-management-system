@@ -17,7 +17,7 @@ import { startVisit } from "./actions";
 
 /**
  * The vet's list of today's patients, updating live: who is with a vet now, and who is waiting
- * (oldest first). Start takes a waiting patient and opens the visit form.
+ * (oldest first). Waiting patients belong to no vet: whoever clicks Start takes the patient.
  */
 export function PatientList({ initial, myId, today }: { initial: BoardVisit[]; myId: string; today: string }) {
   const { visits, live, now } = useLiveBoard(initial, "vet-patients");
@@ -112,9 +112,8 @@ function Row({ visit: v, today, now, mine }: { visit: BoardVisit; today: string;
               <TriangleAlertIcon className="size-3" /> Allergies: {v.allergies}
             </span>
           )}
-          {v.vetName && (
+          {!waiting && v.vetName && (
             <span className={`rounded px-1.5 py-0.5 ${mine ? "bg-teal-50 text-teal-900" : "bg-sky-50 text-sky-900"}`}>
-              {waiting ? "For " : ""}
               {mine ? "You" : `Dr ${v.vetName}`}
             </span>
           )}
