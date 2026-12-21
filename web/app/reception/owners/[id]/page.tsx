@@ -1,47 +1,70 @@
-import { PawPrintIcon } from "lucide-react";
+import { PawPrintIcon, PencilIcon } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ComingSoon } from "@/components/coming-soon";
 import { Badge } from "@/components/ui/badge";
-import { formatDate, formatPhone } from "@/lib/format";
+import { buttonVariants } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatDate, formatMoney, formatPhone, formatTime } from "@/lib/format";
+import { isUuid } from "@/lib/owner";
 import { createClient } from "@/lib/supabase/server";
+import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
 
 export const metadata: Metadata = { title: "Customer" };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Customer profile (first version): details and pets. Editing and visit history come next. */
+/** Customer profile: details, pets and visit history. */
 export default async function OwnerPage({ params }: PageProps<"/reception/owners/[id]">) {
   const { id } = await params;
-  if (!UUID.test(id)) notFound();
+  if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
-  const [{ data: owner }, { data: pets }] = await Promise.all([
+  const [{ data: owner }, { data: pets }, { data: visits }] = await Promise.all([
     supabase.from("owner_overview").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("pets")
       .select("id, name, species, breed, sex, birth_date, allergies, deceased_at")
       .eq("owner_id", id)
       .order("name"),
+    supabase
+      .from("visits")
+      .select(
+        "id, status, reason, arrived_at, pet:pets(name), vet:profiles!visits_vet_id_fkey(full_name), consultation:consultations(diagnosis), invoice_items(line_total), payments(amount)",
+      )
+      .eq("owner_id", id)
+      .order("arrived_at", { ascending: false })
+      .limit(100),
   ]);
   if (!owner) notFound();
+
+  // Total and balance per visit, worked out the same way as the visit_balance view
+  // (sum of invoice lines minus sum of payments), but loaded with the visits in one request.
+  const balanceOf = new Map(
+    (visits ?? []).map((v) => {
+      const total = v.invoice_items.reduce((sum, i) => sum + (i.line_total ?? 0), 0);
+      const paid = v.payments.reduce((sum, p) => sum + p.amount, 0);
+      return [v.id, { total, balance: total - paid }];
+    }),
+  );
 
   const details: [string, string | null][] = [
     ["Phone", formatPhone(owner.phone)],
     ["Second phone", formatPhone(owner.phone_alt) || null],
     ["Email", owner.email],
     ["Address", owner.address],
-    ["WhatsApp reminders", owner.whatsapp_opt_in ? "On" : "Off (customer asked to stop)"],
     ["Customer since", formatDate(owner.created_at)],
     ["Last visit", owner.last_visit_at ? formatDate(owner.last_visit_at) : "No visits yet"],
   ];
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="max-w-5xl space-y-6">
       <div className="flex items-center gap-3">
         <h1 className="text-2xl font-semibold">{owner.full_name}</h1>
         {owner.is_returning ? <Badge variant="secondary">Returning</Badge> : <Badge variant="outline">New</Badge>}
+        <Link href={`/reception/owners/${id}/edit`} className={buttonVariants({ variant: "outline", className: "ml-auto" })}>
+          <PencilIcon /> Edit details
+        </Link>
       </div>
 
       <section className="rounded-xl border bg-white p-6">
@@ -86,10 +109,62 @@ export default async function OwnerPage({ params }: PageProps<"/reception/owners
         )}
       </section>
 
-      <ComingSoon
-        phase="Phase 2 (next steps)"
-        items={["Edit customer details", "Add and edit pets", "Open a visit", "Visit history"]}
-      />
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold">Visit history</h2>
+        {visits && visits.length > 0 ? (
+          <div className="rounded-xl border bg-white">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Pet</TableHead>
+                  <TableHead>Reason</TableHead>
+                  <TableHead>Diagnosis</TableHead>
+                  <TableHead>Vet</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="text-right">Balance</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visits.map((v) => {
+                  const money = balanceOf.get(v.id);
+                  const owes = (money?.balance ?? 0) > 0 && v.status !== "cancelled";
+                  return (
+                    <TableRow key={v.id}>
+                      <TableCell className="whitespace-nowrap">
+                        {formatDate(v.arrived_at)}
+                        <span className="ml-1 text-xs text-muted-foreground">{formatTime(v.arrived_at)}</span>
+                      </TableCell>
+                      <TableCell className="font-medium">{v.pet?.name}</TableCell>
+                      <TableCell className="max-w-48 truncate" title={v.reason}>
+                        {v.reason}
+                      </TableCell>
+                      <TableCell className="max-w-48 truncate" title={v.consultation?.diagnosis ?? undefined}>
+                        {v.consultation?.diagnosis || <span className="text-muted-foreground">—</span>}
+                      </TableCell>
+                      <TableCell>{v.vet?.full_name || <span className="text-muted-foreground">—</span>}</TableCell>
+                      <TableCell>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[v.status]}`}>
+                          {VISIT_STATUS_LABEL[v.status]}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{formatMoney(money?.total)}</TableCell>
+                      <TableCell className={`text-right tabular-nums ${owes ? "font-medium text-destructive" : ""}`}>
+                        {formatMoney(money?.balance)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        ) : (
+          <p className="rounded-xl border border-dashed bg-white p-4 text-sm text-muted-foreground">No visits yet.</p>
+        )}
+      </section>
+
+      <ComingSoon phase="Phase 2 (next steps)" items={["Add and edit pets", "Open a visit for a pet"]} />
     </div>
   );
 }

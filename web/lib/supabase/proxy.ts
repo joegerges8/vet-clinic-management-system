@@ -34,10 +34,11 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // Do not put code between createServerClient and getUser(): it can log users out at random.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Do not put code between createServerClient and getClaims(): it can log users out at random.
+  // getClaims() refreshes the session when needed and checks the login token's signature
+  // locally (the project uses asymmetric signing keys), so most requests make no call to Supabase.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims;
 
   const isPublic = PUBLIC_PATHS.some((p) => request.nextUrl.pathname.startsWith(p));
   if (!user && !isPublic) {

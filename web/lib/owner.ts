@@ -81,6 +81,11 @@ export function ownerRow(input: OwnerInput) {
   };
 }
 
+/** True for a database id; anything else in a /owners/[id] URL is a "not found". */
+export function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 /**
  * Pre-fills the new customer form from what was typed in the search box:
  * a phone-looking query fills the phone, anything else fills first and last name.

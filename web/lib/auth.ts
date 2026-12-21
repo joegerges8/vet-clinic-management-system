@@ -35,22 +35,23 @@ export const ROLE_LABEL: Record<Role, string> = {
 export const getStaff = cache(async (): Promise<Staff | null> => {
   const supabase = await createClient();
 
-  // getUser() checks the session with Supabase, so it cannot be faked by editing cookies.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  // getClaims() verifies the login token's signature, so it cannot be faked by editing cookies.
+  // The check runs locally with the project's public key: no round trip to Supabase.
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub) return null;
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("full_name, role, active")
-    .eq("id", user.id)
+    .eq("id", claims.sub)
     .maybeSingle();
 
+  const email = typeof claims.email === "string" ? claims.email : "";
   return {
-    id: user.id,
-    email: user.email ?? "",
-    fullName: profile?.full_name || user.email || "",
+    id: claims.sub,
+    email,
+    fullName: profile?.full_name || email,
     role: (profile?.role as Role | null) ?? null,
     active: profile?.active ?? false,
   };

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { ownerFromSearch } from "@/lib/owner";
 
-import { NewOwnerForm } from "./new-owner-form";
+import { OwnerForm } from "../owner-form";
 
 export const metadata: Metadata = { title: "New customer" };
 
@@ -14,7 +14,7 @@ export default async function NewOwnerPage({ searchParams }: PageProps<"/recepti
   return (
     <div className="max-w-3xl space-y-4">
       <h1 className="text-2xl font-semibold">New customer</h1>
-      <NewOwnerForm defaults={defaults} />
+      <OwnerForm defaults={defaults} />
     </div>
   );
 }

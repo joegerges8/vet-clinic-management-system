@@ -15,6 +15,25 @@ export function formatDate(value: string | Date | null | undefined): string {
   return dateFormat.format(typeof value === "string" ? new Date(value) : value);
 }
 
+const timeFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: CLINIC_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** "14:05" in Beirut time, or "" when there is no time. */
+export function formatTime(value: string | Date | null | undefined): string {
+  if (!value) return "";
+  return timeFormat.format(typeof value === "string" ? new Date(value) : value);
+}
+
+const moneyFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+/** "$12.50". The clinic works in USD only. */
+export function formatMoney(value: number | null | undefined): string {
+  return moneyFormat.format(value ?? 0);
+}
+
 /**
  * Shows a stored E.164 number in a readable way.
  * Lebanese numbers: "+96171123456" → "+961 71 123 456", "+9613123456" → "+961 3 123 456".

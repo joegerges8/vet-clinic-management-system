@@ -16,11 +16,15 @@ import { formatPhone } from "@/lib/format";
 import { ownerSchema, toE164, type OwnerInput } from "@/lib/owner";
 import { createClient } from "@/lib/supabase/client";
 
-import { createOwner } from "../actions";
+import { createOwner, updateOwner } from "./actions";
 
 type Duplicate = { id: string; name: string; phone: string };
 
-export function NewOwnerForm({ defaults }: { defaults: OwnerInput }) {
+/**
+ * Customer form for both new customers and edits.
+ * Pass ownerId to edit that customer; leave it out to create a new one.
+ */
+export function OwnerForm({ defaults, ownerId }: { defaults: OwnerInput; ownerId?: string }) {
   const router = useRouter();
   const [saving, startSaving] = useTransition();
   const [duplicates, setDuplicates] = useState<Duplicate[]>([]);
@@ -48,13 +52,17 @@ export function NewOwnerForm({ defaults }: { defaults: OwnerInput }) {
       .or(`phone.eq."${phone}",phone_alt.eq."${phone}"`)
       .limit(5);
     setDuplicates(
-      (data ?? []).map((o) => ({ id: o.id, name: `${o.first_name} ${o.last_name}`, phone: o.phone })),
+      (data ?? [])
+        .filter((o) => o.id !== ownerId) // when editing, the customer's own number is not a duplicate
+        .map((o) => ({ id: o.id, name: `${o.first_name} ${o.last_name}`, phone: o.phone })),
     );
   }
 
+  const backHref = ownerId ? `/reception/owners/${ownerId}` : "/reception";
+
   function onSubmit(values: OwnerInput) {
     startSaving(async () => {
-      const result = await createOwner(values);
+      const result = ownerId ? await updateOwner(ownerId, values) : await createOwner(values);
       if ("error" in result) {
         toast.error(result.error);
         return;
@@ -149,11 +157,11 @@ export function NewOwnerForm({ defaults }: { defaults: OwnerInput }) {
       </FieldGroup>
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => router.push("/reception")} disabled={saving}>
+        <Button type="button" variant="outline" onClick={() => router.push(backHref)} disabled={saving}>
           Cancel
         </Button>
         <Button type="submit" disabled={saving}>
-          {saving ? "Saving…" : "Save customer"}
+          {saving ? "Saving…" : ownerId ? "Save changes" : "Save customer"}
         </Button>
       </div>
     </form>
