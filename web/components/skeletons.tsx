@@ -77,3 +77,50 @@ export function FormSkeleton() {
     </div>
   );
 }
+
+/** Vet's patient list: two sections of rows. */
+export function ListSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: 2 }, (_, s) => (
+        <div key={s} className="space-y-2">
+          <Bar className="h-6 w-32" />
+          <div className="divide-y rounded-xl border bg-white">
+            {Array.from({ length: 2 }, (_, i) => (
+              <div key={i} className="flex items-center gap-4 px-4 py-3">
+                <div className="flex-1 space-y-2">
+                  <Bar className="h-5 w-48" />
+                  <Bar className="h-4 w-72" />
+                </div>
+                <Bar className="h-8 w-24" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Vet's visit page: patient on the left, tabs on the right. */
+export function VisitSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading">
+      <div className="flex items-center gap-3">
+        <Bar className="h-8 w-64" />
+        <Bar className="ml-auto h-9 w-28" />
+      </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="space-y-4">
+          <Bar className="h-40 w-full rounded-xl" />
+          <Bar className="h-32 w-full rounded-xl" />
+          <Bar className="h-48 w-full rounded-xl" />
+        </div>
+        <div className="space-y-3">
+          <Bar className="h-8 w-96" />
+          <Bar className="h-96 w-full rounded-xl" />
+        </div>
+      </div>
+    </div>
+  );
+}

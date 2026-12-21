@@ -194,6 +194,7 @@ export type Database = {
           follow_up_days: number | null
           id: string
           notes: string | null
+          reception_message: string | null
           temperature_c: number | null
           treatment_done: string | null
           updated_at: string
@@ -208,6 +209,7 @@ export type Database = {
           follow_up_days?: number | null
           id?: string
           notes?: string | null
+          reception_message?: string | null
           temperature_c?: number | null
           treatment_done?: string | null
           updated_at?: string
@@ -221,6 +223,7 @@ export type Database = {
           follow_up_days?: number | null
           id?: string
           notes?: string | null
+          reception_message?: string | null
           temperature_c?: number | null
           treatment_done?: string | null
           updated_at?: string

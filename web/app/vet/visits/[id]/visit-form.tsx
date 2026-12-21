@@ -1,0 +1,339 @@
+"use client";
+
+import { CheckIcon, CircleAlertIcon, LoaderIcon, PlayIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { formatDate, formatMoney } from "@/lib/format";
+import { addDays, type CatalogOption, type ConsultationInput } from "@/lib/vet";
+import type { VisitStatus } from "@/lib/visit";
+
+import { finishVisit, reopenVisit, startVisit } from "../../actions";
+import {
+  BillingTab,
+  PrescriptionsTab,
+  VaccinesTab,
+  type VisitInvoiceItem,
+  type VisitPrescription,
+  type VisitVaccination,
+} from "./record-tabs";
+import { useConsultationAutosave, type SaveState } from "./use-autosave";
+
+export function VisitForm({
+  visitId,
+  status,
+  reason,
+  petName,
+  allergies,
+  today,
+  consultation,
+  vaccinations,
+  prescriptions,
+  items,
+  catalog,
+}: {
+  visitId: string;
+  status: VisitStatus;
+  reason: string;
+  petName: string;
+  allergies: string | null;
+  today: string;
+  consultation: ConsultationInput;
+  vaccinations: VisitVaccination[];
+  prescriptions: VisitPrescription[];
+  items: VisitInvoiceItem[];
+  catalog: CatalogOption[];
+}) {
+  const editable = status === "in_consultation";
+  const { values, set, state, fieldErrors, flush } = useConsultationAutosave(visitId, consultation, editable);
+  const total = items.reduce((sum, i) => sum + (i.line_total ?? 0), 0);
+
+  const text = (field: keyof ConsultationInput) => ({
+    id: field,
+    value: values[field],
+    readOnly: !editable,
+    "aria-invalid": !!fieldErrors[field],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(field, e.target.value),
+  });
+
+  return (
+    <div className="space-y-3">
+      <StatusBar
+        visitId={visitId}
+        status={status}
+        petName={petName}
+        saveState={state}
+        flush={flush}
+        warnings={[
+          !values.diagnosis.trim() && "No diagnosis written.",
+          items.length === 0 && "Nothing on the bill: reception will have nothing to charge.",
+        ].filter((w): w is string => !!w)}
+        total={total}
+      />
+
+      <Tabs defaultValue="exam" className="gap-3">
+        <TabsList className="h-auto w-full flex-wrap justify-start sm:w-fit">
+          <TabsTrigger value="exam">Exam</TabsTrigger>
+          <TabsTrigger value="vaccines">Vaccines{vaccinations.length > 0 && ` (${vaccinations.length})`}</TabsTrigger>
+          <TabsTrigger value="prescriptions">Prescriptions{prescriptions.length > 0 && ` (${prescriptions.length})`}</TabsTrigger>
+          <TabsTrigger value="billing">Billing{items.length > 0 && ` (${formatMoney(total)})`}</TabsTrigger>
+          <TabsTrigger value="follow-up">Follow-up</TabsTrigger>
+        </TabsList>
+
+        <div className="rounded-xl border bg-white p-4">
+          <TabsContent value="exam" className="space-y-4">
+            <div>
+              <span className="text-xs text-muted-foreground">Reason for the visit (from reception)</span>
+              <p className="text-sm">{reason}</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Weight (kg)" error={fieldErrors.weight_kg} htmlFor="weight_kg">
+                <Input inputMode="decimal" placeholder="e.g. 12.4" autoComplete="off" {...text("weight_kg")} />
+              </Field>
+              <Field label="Temperature (°C)" error={fieldErrors.temperature_c} htmlFor="temperature_c">
+                <Input inputMode="decimal" placeholder="e.g. 38.5" autoComplete="off" {...text("temperature_c")} />
+              </Field>
+            </div>
+            <Field label="Diagnosis" error={fieldErrors.diagnosis} htmlFor="diagnosis">
+              <Textarea rows={3} {...text("diagnosis")} />
+            </Field>
+            <Field label="Treatment done" error={fieldErrors.treatment_done} htmlFor="treatment_done">
+              <Textarea rows={3} placeholder="Injections, cleaning, procedures done today…" {...text("treatment_done")} />
+            </Field>
+            <Field label="Notes" error={fieldErrors.notes} htmlFor="notes">
+              <Textarea rows={3} {...text("notes")} />
+            </Field>
+          </TabsContent>
+
+          <TabsContent value="vaccines">
+            <VaccinesTab
+              visitId={visitId}
+              readOnly={!editable}
+              vaccinations={vaccinations}
+              vaccines={catalog.filter((c) => c.type === "vaccine")}
+              today={today}
+            />
+          </TabsContent>
+
+          <TabsContent value="prescriptions">
+            <PrescriptionsTab
+              visitId={visitId}
+              readOnly={!editable}
+              prescriptions={prescriptions}
+              medications={catalog.filter((c) => c.type === "medication")}
+              allergies={allergies}
+            />
+          </TabsContent>
+
+          <TabsContent value="billing">
+            <BillingTab visitId={visitId} readOnly={!editable} items={items} catalog={catalog} />
+          </TabsContent>
+
+          <TabsContent value="follow-up" className="space-y-4">
+            <Field label="Come back in (days, optional)" error={fieldErrors.follow_up_days} htmlFor="follow_up_days">
+              <div className="flex flex-wrap items-center gap-2">
+                <Input inputMode="numeric" className="w-24" autoComplete="off" {...text("follow_up_days")} />
+                {editable &&
+                  [3, 7, 10, 14, 30].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={values.follow_up_days === String(d)}
+                      onClick={() => set("follow_up_days", values.follow_up_days === String(d) ? "" : String(d))}
+                      className={
+                        "h-8 rounded-lg border px-3 text-sm " +
+                        (values.follow_up_days === String(d)
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "hover:bg-zinc-50")
+                      }
+                    >
+                      {d} days
+                    </button>
+                  ))}
+              </div>
+              {/^\d+$/.test(values.follow_up_days) && Number(values.follow_up_days) <= 365 && (
+                <p className="text-sm text-muted-foreground">
+                  Around {formatDate(addDays(today, Number(values.follow_up_days)))}. Reception will suggest this date when
+                  booking.
+                </p>
+              )}
+            </Field>
+            <Field label="Message for reception (optional)" error={fieldErrors.reception_message} htmlFor="reception_message">
+              <Textarea rows={3} placeholder="e.g. book the recheck with me; no charge for the follow-up" {...text("reception_message")} />
+            </Field>
+          </TabsContent>
+        </div>
+      </Tabs>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  htmlFor,
+  error,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      {children}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Status of the visit, autosave indicator and the main action: Start, Finish or Reopen. */
+function StatusBar({
+  visitId,
+  status,
+  petName,
+  saveState,
+  flush,
+  warnings,
+  total,
+}: {
+  visitId: string;
+  status: VisitStatus;
+  petName: string;
+  saveState: SaveState;
+  flush: () => Promise<boolean>;
+  warnings: string[];
+  total: number;
+}) {
+  const router = useRouter();
+  const [pending, startPending] = useTransition();
+  const [confirming, setConfirming] = useState(false);
+
+  function act(action: () => Promise<{ ok: true } | { error: string }>, success: string, then?: () => void) {
+    startPending(async () => {
+      const result = await action();
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(success);
+      if (then) then();
+      else router.refresh();
+    });
+  }
+
+  function finish() {
+    startPending(async () => {
+      if (!(await flush())) {
+        toast.error("The exam could not be saved. Fix the highlighted field or check the connection, then try again.");
+        setConfirming(false);
+        return;
+      }
+      const result = await finishVisit(visitId);
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`${petName} is ready to pay at reception.`);
+      setConfirming(false);
+      router.push("/vet");
+    });
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-white px-4 py-2">
+      {status === "in_consultation" && <SaveIndicator state={saveState} />}
+      {status === "waiting" && <span className="text-sm text-muted-foreground">Waiting. Start the consultation to write the record.</span>}
+      {status === "ready_for_payment" && (
+        <span className="text-sm text-muted-foreground">Finished: waiting for payment at reception. Reopen it to make changes.</span>
+      )}
+      {(status === "closed" || status === "cancelled") && (
+        <span className="text-sm text-muted-foreground">This visit is {status}. Its record can no longer be changed.</span>
+      )}
+
+      <div className="ml-auto">
+        {status === "waiting" && (
+          <Button disabled={pending} onClick={() => act(() => startVisit(visitId), "Consultation started.")}>
+            <PlayIcon /> {pending ? "Starting…" : "Start consultation"}
+          </Button>
+        )}
+        {status === "in_consultation" && (
+          <Button disabled={pending} onClick={() => setConfirming(true)}>
+            <CheckIcon /> Finish
+          </Button>
+        )}
+        {status === "ready_for_payment" && (
+          <Button variant="outline" disabled={pending} onClick={() => act(() => reopenVisit(visitId), "Visit reopened.")}>
+            <RotateCcwIcon /> {pending ? "Reopening…" : "Reopen"}
+          </Button>
+        )}
+      </div>
+
+      <Dialog open={confirming} onOpenChange={(open) => !pending && setConfirming(open)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Finish {petName}&apos;s visit?</DialogTitle>
+            <DialogDescription>
+              {petName} moves to &quot;Ready to pay&quot; at reception, with {formatMoney(total)} on the bill.
+            </DialogDescription>
+          </DialogHeader>
+          {warnings.length > 0 && (
+            <ul className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              {warnings.map((w) => (
+                <li key={w} className="flex items-start gap-2">
+                  <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" /> {w}
+                </li>
+              ))}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirming(false)} disabled={pending}>
+              Keep working
+            </Button>
+            <Button onClick={finish} disabled={pending}>
+              {pending ? "Finishing…" : warnings.length > 0 ? "Finish anyway" : "Finish"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function SaveIndicator({ state }: { state: SaveState }) {
+  switch (state.kind) {
+    case "saving":
+      return (
+        <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+          <LoaderIcon className="size-4 animate-spin" /> Saving…
+        </span>
+      );
+    case "dirty":
+      return <span className="text-sm text-muted-foreground">Editing…</span>;
+    case "saved":
+      return (
+        <span className="inline-flex items-center gap-1.5 text-sm text-emerald-700">
+          <CheckIcon className="size-4" /> {state.at ? `Saved ${state.at}` : "All changes saved"}
+        </span>
+      );
+    case "invalid":
+    case "error":
+      return (
+        <span role="alert" className="inline-flex items-center gap-1.5 text-sm font-medium text-destructive">
+          <CircleAlertIcon className="size-4" /> {state.kind === "invalid" ? `Not saved: ${state.message}` : state.message}
+        </span>
+      );
+  }
+}

@@ -6,11 +6,15 @@ import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getStaff } from "@/lib/auth";
 import { formatDate, formatMoney, formatPhone, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { petAge, todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
+import type { CatalogOption } from "@/lib/vet";
 import { OPEN_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
+
+import { OldVaccineDialog } from "../../vet/old-vaccine-dialog";
 
 import { CancelVisitDialog } from "../cancel-visit-dialog";
 import { OpenVisitDialog } from "../open-visit-dialog";
@@ -23,7 +27,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
-  const [{ data: owner }, { data: pets }, { data: visits }, { data: vetRows }] = await Promise.all([
+  const [{ data: owner }, { data: pets }, { data: visits }, { data: vetRows }, staff, { data: vaccineRows }] = await Promise.all([
     supabase.from("owner_overview").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("pets")
@@ -40,9 +44,21 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
       .order("arrived_at", { ascending: false })
       .limit(100),
     supabase.from("profiles").select("id, full_name").eq("role", "vet").eq("active", true).order("full_name"),
+    getStaff(),
+    supabase.from("catalog_items").select("id, name, price, unit, vaccine_valid_days").eq("type", "vaccine").eq("active", true).order("name"),
   ]);
   if (!owner) notFound();
 
+  // Vets (and admins) record old vaccines from paper records and open the visit form.
+  const isVet = staff?.role === "vet" || staff?.role === "admin";
+  const vaccines: CatalogOption[] = (vaccineRows ?? []).map((v) => ({
+    id: v.id,
+    name: v.name,
+    type: "vaccine",
+    price: v.price,
+    unit: v.unit,
+    validDays: v.vaccine_valid_days,
+  }));
   const vets = (vetRows ?? []).map((v) => ({ id: v.id, name: v.full_name || "Vet" }));
   // A pet with an open visit shows its status instead of the "Open visit" button.
   const openVisitOf = new Map(
@@ -130,14 +146,24 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                 {!pet.deceased_at &&
                   (openVisitOf.has(pet.id) ? (
                     <span className="flex items-center gap-1">
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[openVisitOf.get(pet.id)!.status]}`}>
-                        {VISIT_STATUS_LABEL[openVisitOf.get(pet.id)!.status]}
-                      </span>
+                      {isVet ? (
+                        <Link
+                          href={`/vet/visits/${openVisitOf.get(pet.id)!.id}`}
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium hover:underline ${VISIT_STATUS_CLASS[openVisitOf.get(pet.id)!.status]}`}
+                        >
+                          {VISIT_STATUS_LABEL[openVisitOf.get(pet.id)!.status]}
+                        </Link>
+                      ) : (
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[openVisitOf.get(pet.id)!.status]}`}>
+                          {VISIT_STATUS_LABEL[openVisitOf.get(pet.id)!.status]}
+                        </span>
+                      )}
                       <CancelVisitDialog visitId={openVisitOf.get(pet.id)!.id} petName={pet.name} />
                     </span>
                   ) : (
                     <OpenVisitDialog petId={pet.id} petName={pet.name} allergies={pet.allergies} vets={vets} />
                   ))}
+                {isVet && <OldVaccineDialog petId={pet.id} vaccines={vaccines} today={today} />}
                 <Link
                   href={`/customers/${id}/pets/${pet.id}/edit`}
                   className={buttonVariants({ variant: "ghost", size: "sm" })}

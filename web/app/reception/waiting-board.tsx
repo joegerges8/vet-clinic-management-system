@@ -2,11 +2,11 @@
 
 import { TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
 
-import { loadBoard, type BoardVisit } from "@/lib/board";
+import { LiveIndicator } from "@/components/live-indicator";
+import type { BoardVisit } from "@/lib/board";
 import { formatTime } from "@/lib/format";
-import { createClient } from "@/lib/supabase/client";
+import { minutesSince, useLiveBoard } from "@/lib/use-live-board";
 import type { VisitStatus } from "@/lib/visit";
 
 import { CancelVisitDialog } from "../customers/cancel-visit-dialog";
@@ -17,76 +17,12 @@ const COLUMNS: { status: VisitStatus; title: string; accent: string; empty: stri
   { status: "ready_for_payment", title: "Ready to pay", accent: "border-t-violet-400", empty: "Nobody to check out." },
 ];
 
-/** How often the "waiting 12 min" labels are refreshed. */
-const TICK_MS = 30_000;
-
 /**
  * Reception waiting board: three columns of open visits that update live.
- * `initial` comes from the server so the board shows at once; after that, every change
- * to a visit (opened, started by the vet, finished, cancelled) reloads it within a second.
+ * `initial` comes from the server so the board shows at once.
  */
 export function WaitingBoard({ initial }: { initial: BoardVisit[] }) {
-  const [visits, setVisits] = useState(initial);
-  const [live, setLive] = useState<"connecting" | "live" | "offline">("connecting");
-  const [now, setNow] = useState<number | null>(null);
-  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const reload = useCallback(() => {
-    // Several changes often arrive together (e.g. a visit and its timestamps): reload once.
-    if (reloadTimer.current) clearTimeout(reloadTimer.current);
-    reloadTimer.current = setTimeout(async () => {
-      try {
-        setVisits(await loadBoard(createClient()));
-      } catch {
-        setLive("offline");
-      }
-    }, 300);
-  }, []);
-
-  // Live updates from Supabase Realtime.
-  useEffect(() => {
-    const supabase = createClient();
-    let cancelled = false;
-    const channel = supabase.channel("waiting-board");
-
-    (async () => {
-      // Realtime checks the database's role rules, so it needs the logged-in user's token.
-      const { data } = await supabase.auth.getSession();
-      if (cancelled) return;
-      if (data.session) supabase.realtime.setAuth(data.session.access_token);
-      channel
-        .on("postgres_changes", { event: "*", schema: "public", table: "visits" }, reload)
-        .subscribe((status) => {
-          if (status === "SUBSCRIBED") {
-            setLive("live");
-            reload(); // catch anything that changed between the server render and now
-          } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-            setLive("offline");
-          }
-        });
-    })();
-
-    // Coming back to the tab (or the network) may have missed changes: reload.
-    const onVisible = () => document.visibilityState === "visible" && reload();
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("online", reload);
-
-    return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("online", reload);
-      if (reloadTimer.current) clearTimeout(reloadTimer.current);
-      supabase.removeChannel(channel);
-    };
-  }, [reload]);
-
-  // Clock for "waiting 12 min"; read only in the browser, after the first render.
-  useEffect(() => {
-    const tick = () => setNow(Date.now());
-    tick();
-    const id = setInterval(tick, TICK_MS);
-    return () => clearInterval(id);
-  }, []);
+  const { visits, live, now } = useLiveBoard(initial, "waiting-board");
 
   return (
     <section className="space-y-3">
@@ -149,25 +85,5 @@ function BoardCard({ visit: v, now }: { visit: BoardVisit; now: number | null })
         <CancelVisitDialog visitId={v.id} petName={v.petName} />
       </div>
     </li>
-  );
-}
-
-/** "4 min", "1 h 05". */
-function minutesSince(iso: string, now: number): string {
-  const min = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
-  if (min < 60) return `${min} min`;
-  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
-}
-
-function LiveIndicator({ state }: { state: "connecting" | "live" | "offline" }) {
-  const style = {
-    live: { dot: "bg-emerald-500", text: "Live" },
-    connecting: { dot: "bg-zinc-400", text: "Connecting…" },
-    offline: { dot: "bg-red-500", text: "Not live: refresh the page" },
-  }[state];
-  return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span className={`size-2 rounded-full ${style.dot}`} /> {style.text}
-    </span>
   );
 }

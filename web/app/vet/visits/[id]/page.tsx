@@ -1,0 +1,165 @@
+import { ChevronLeftIcon } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { formatDate, formatPhone, formatTime } from "@/lib/format";
+import { isUuid } from "@/lib/owner";
+import { todayInBeirut } from "@/lib/pet";
+import { createClient } from "@/lib/supabase/server";
+import { consultationToInput, type CatalogOption } from "@/lib/vet";
+import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
+
+import { PetCard, Timeline, VaccineStatus, type HistoryVisit } from "./patient-panel";
+import { VisitForm } from "./visit-form";
+import { WeightChart, type WeightPoint } from "./weight-chart";
+
+export const metadata: Metadata = { title: "Visit" };
+
+/** The vet's visit page: the patient's record on the left, today's visit on the right. */
+export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]">) {
+  const { id } = await params;
+  if (!isUuid(id)) notFound();
+
+  const supabase = await createClient();
+  const { data: visit } = await supabase
+    .from("visits")
+    .select(
+      "id, status, reason, arrived_at, pet_id, owner_id, vet:profiles!visits_vet_id_fkey(full_name), pet:pets(id, name, species, breed, sex, neutered, birth_date, color, microchip_no, allergies, chronic_conditions, notes, deceased_at), owner:owners(first_name, last_name, phone)",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (!visit || !visit.pet || !visit.owner) notFound();
+
+  const [{ data: consultation }, { data: prescriptions }, { data: items }, { data: catalogRows }, { data: history }, { data: petVaccinations }] =
+    await Promise.all([
+      supabase
+        .from("consultations")
+        .select("weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days, reception_message")
+        .eq("visit_id", id)
+        .maybeSingle(),
+      supabase
+        .from("prescriptions")
+        .select("id, medication, dose, frequency, duration, route, instructions")
+        .eq("visit_id", id)
+        .order("created_at"),
+      supabase
+        .from("invoice_items")
+        .select("id, description, qty, unit_price, discount, line_total")
+        .eq("visit_id", id)
+        .order("created_at"),
+      supabase
+        .from("catalog_items")
+        .select("id, name, type, price, unit, vaccine_valid_days")
+        .eq("active", true)
+        .order("name"),
+      supabase
+        .from("visits")
+        .select(
+          "id, status, reason, arrived_at, vet:profiles!visits_vet_id_fkey(full_name), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions)",
+        )
+        .eq("pet_id", visit.pet_id)
+        .neq("id", id)
+        .neq("status", "cancelled")
+        .order("arrived_at", { ascending: false })
+        .limit(50),
+      supabase
+        .from("vaccinations")
+        .select("id, vaccine_name, catalog_item_id, date_given, next_due_date, visit_id, batch_no")
+        .eq("pet_id", visit.pet_id)
+        .order("date_given", { ascending: false })
+        .order("created_at", { ascending: false }),
+    ]);
+
+  const today = todayInBeirut();
+  const catalog: CatalogOption[] = (catalogRows ?? []).map((c) => ({
+    id: c.id,
+    name: c.name,
+    type: c.type,
+    price: c.price,
+    unit: c.unit,
+    validDays: c.vaccine_valid_days,
+  }));
+
+  const pastVisits: HistoryVisit[] = (history ?? []).map((v) => ({
+    id: v.id,
+    status: v.status,
+    reason: v.reason,
+    arrived_at: v.arrived_at,
+    vetName: v.vet?.full_name || null,
+    consultation: v.consultation,
+    vaccinations: v.vaccinations,
+    prescriptions: v.prescriptions,
+  }));
+
+  // Weight over time: past visits (oldest first) plus today's, if already weighed.
+  const weights: WeightPoint[] = pastVisits
+    .filter((v) => v.consultation?.weight_kg)
+    .map((v) => ({ date: dateInBeirut(v.arrived_at), kg: v.consultation!.weight_kg! }))
+    .reverse();
+  if (consultation?.weight_kg) weights.push({ date: dateInBeirut(visit.arrived_at), kg: consultation.weight_kg });
+
+  const pet = visit.pet;
+  const ownerName = `${visit.owner.first_name} ${visit.owner.last_name}`;
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <Link href="/vet" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ChevronLeftIcon className="size-4" /> Today&apos;s patients
+        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold">{pet.name}</h1>
+          <span className="text-muted-foreground">
+            <Link href={`/customers/${visit.owner_id}`} className="hover:underline">
+              {ownerName}
+            </Link>
+          </span>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[visit.status]}`}>
+            {VISIT_STATUS_LABEL[visit.status]}
+          </span>
+          <span className="text-sm text-muted-foreground">
+            Arrived {formatDate(visit.arrived_at)} {formatTime(visit.arrived_at)}
+            {visit.vet?.full_name && ` · Dr ${visit.vet.full_name}`}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="space-y-4">
+          <PetCard pet={pet} owner={{ name: ownerName, phone: formatPhone(visit.owner.phone) }} today={today} />
+          <VaccineStatus
+            petId={pet.id}
+            vaccinations={petVaccinations ?? []}
+            vaccines={catalog.filter((c) => c.type === "vaccine")}
+            today={today}
+            canAdd
+          />
+          <WeightChart points={weights} />
+          <Timeline visits={pastVisits} />
+        </div>
+
+        <div>
+          <VisitForm
+            visitId={visit.id}
+            status={visit.status}
+            reason={visit.reason}
+            petName={pet.name}
+            allergies={pet.allergies}
+            today={today}
+            consultation={consultationToInput(consultation)}
+            vaccinations={(petVaccinations ?? []).filter((v) => v.visit_id === id)}
+            prescriptions={prescriptions ?? []}
+            items={items ?? []}
+            catalog={catalog}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The calendar day (Beirut) of a timestamp, as "YYYY-MM-DD". */
+function dateInBeirut(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(new Date(iso));
+}
