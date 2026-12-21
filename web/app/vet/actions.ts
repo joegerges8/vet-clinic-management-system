@@ -113,6 +113,36 @@ export async function startVisit(visitId: string, doctorId: string): Promise<Act
   return { ok: true };
 }
 
+/**
+ * Hand a patient over to another doctor (e.g. the first one has to leave). Only the doctor
+ * changes: exam, vaccines, prescriptions and bill stay as they are. The new doctor must be free.
+ */
+export async function switchDoctor(visitId: string, doctorId: string): Promise<ActionResult> {
+  await requireRole(["vet"]);
+  if (!isUuid(doctorId)) return { error: "Choose the doctor who takes over." };
+
+  const supabase = await createClient();
+  const found = await visitInConsultation(supabase, visitId);
+  if ("error" in found) return found;
+
+  const { data: doctor } = await supabase.from("doctors").select("name, active").eq("id", doctorId).maybeSingle();
+  if (!doctor?.active) return { error: "Unknown doctor." };
+
+  const { error } = await supabase
+    .from("visits")
+    .update({ doctor_id: doctorId })
+    .eq("id", visitId)
+    .eq("status", "in_consultation");
+  if (isBusyError(error)) return { error: await busyMessage(supabase, doctorId) };
+  if (error) {
+    console.error("switchDoctor failed", error);
+    return { error: `The doctor could not be changed. ${TRY_AGAIN}` };
+  }
+
+  refresh(visitId, found.visit.owner_id);
+  return { ok: true };
+}
+
 /** Finish: the visit moves to "ready to pay" on the reception board. */
 export async function finishVisit(visitId: string): Promise<ActionResult> {
   await requireRole(["vet"]);

@@ -18,6 +18,7 @@ import type { VisitStatus } from "@/lib/visit";
 
 import { finishVisit, reopenVisit } from "../../actions";
 import { StartButtons } from "../../start-buttons";
+import { SwitchDoctor } from "./switch-doctor";
 import {
   BillingTab,
   PrescriptionsTab,
@@ -42,6 +43,7 @@ export function VisitForm({
   catalog,
   doctors,
   busy,
+  doctor,
 }: {
   visitId: string;
   status: VisitStatus;
@@ -57,6 +59,8 @@ export function VisitForm({
   doctors: Doctor[];
   /** Doctor id → the pet they are with now. */
   busy: Record<string, string>;
+  /** The doctor treating this patient (none while waiting). */
+  doctor: Doctor | null;
 }) {
   const editable = status === "in_consultation";
   const { values, set, state, fieldErrors, flush } = useConsultationAutosave(visitId, consultation, editable);
@@ -85,6 +89,7 @@ export function VisitForm({
         total={total}
         doctors={doctors}
         busy={busy}
+        doctor={doctor}
       />
 
       <Tabs defaultValue="exam" className="gap-3">
@@ -219,6 +224,7 @@ function StatusBar({
   total,
   doctors,
   busy,
+  doctor,
 }: {
   visitId: string;
   status: VisitStatus;
@@ -229,6 +235,7 @@ function StatusBar({
   total: number;
   doctors: Doctor[];
   busy: Record<string, string>;
+  doctor: Doctor | null;
 }) {
   const router = useRouter();
   const [pending, startPending] = useTransition();
@@ -267,6 +274,14 @@ function StatusBar({
 
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-white px-4 py-2">
+      <SwitchDoctor
+        visitId={visitId}
+        petName={petName}
+        current={doctor}
+        doctors={doctors}
+        busy={busy}
+        canSwitch={status === "in_consultation"}
+      />
       {status === "in_consultation" && <SaveIndicator state={saveState} />}
       {status === "waiting" && <span className="text-sm text-muted-foreground">Waiting. Start the consultation to write the record.</span>}
       {status === "ready_for_payment" && (

@@ -5,6 +5,7 @@ import { requireRole, ROLE_LABEL, type Role } from "@/lib/auth";
 import { loadDoctors } from "@/lib/board";
 import { createClient } from "@/lib/supabase/server";
 
+import { CurrentDoctor } from "./current-doctor";
 import { NavLinks, type NavItem } from "./nav-links";
 
 /** Menu per role. Admins see every section. */
@@ -46,7 +47,7 @@ export async function StaffShell({ allowed, children }: { allowed: Role[]; child
           <NavLinks items={NAV[staff.role]} />
           <div className="ml-auto flex items-center gap-4">
             <div className="text-right leading-tight">
-              <div className="text-sm font-medium">{name}</div>
+              <div className="text-sm font-medium">{staff.role === "vet" ? <CurrentDoctor everyone={name} /> : name}</div>
               <div className="text-xs text-zinc-500">{ROLE_LABEL[staff.role]}</div>
             </div>
             <form action={signOut}>

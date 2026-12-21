@@ -26,7 +26,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
   const { data: visit } = await supabase
     .from("visits")
     .select(
-      "id, status, reason, arrived_at, pet_id, owner_id, doctor:doctors(name), pet:pets(id, name, species, breed, sex, neutered, birth_date, color, microchip_no, allergies, chronic_conditions, notes, deceased_at), owner:owners(first_name, last_name, phone)",
+      "id, status, reason, arrived_at, pet_id, owner_id, doctor:doctors(id, name), pet:pets(id, name, species, breed, sex, neutered, birth_date, color, microchip_no, allergies, chronic_conditions, notes, deceased_at), owner:owners(first_name, last_name, phone)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -134,7 +134,6 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
           </span>
           <span className="text-sm text-muted-foreground">
             Arrived {formatDate(visit.arrived_at)} {formatTime(visit.arrived_at)}
-            {visit.doctor?.name && ` · Dr ${visit.doctor.name}`}
           </span>
         </div>
       </div>
@@ -168,6 +167,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
             catalog={catalog}
             doctors={doctors}
             busy={busy}
+            doctor={visit.doctor}
           />
         </div>
       </div>

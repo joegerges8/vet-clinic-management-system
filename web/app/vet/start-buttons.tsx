@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
+import { DOCTOR_CHANGED_EVENT } from "@/components/current-doctor";
 import { Button } from "@/components/ui/button";
 import type { Doctor } from "@/lib/board";
 
@@ -39,6 +40,7 @@ export function StartButtons({
       if (then === "open") router.push(`/vet/visits/${visitId}`);
       else {
         toast.success(`Dr ${doctor.name} started the consultation.`);
+        window.dispatchEvent(new Event(DOCTOR_CHANGED_EVENT)); // top bar shows the doctor
         router.refresh();
       }
     });
