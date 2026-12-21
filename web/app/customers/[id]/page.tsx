@@ -12,6 +12,7 @@ import { petAge, todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
 import { OPEN_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
 
+import { CancelVisitDialog } from "../cancel-visit-dialog";
 import { OpenVisitDialog } from "../open-visit-dialog";
 
 export const metadata: Metadata = { title: "Customer" };
@@ -33,7 +34,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
     supabase
       .from("visits")
       .select(
-        "id, pet_id, status, reason, arrived_at, pet:pets(name), vet:profiles!visits_vet_id_fkey(full_name), consultation:consultations(diagnosis), invoice_items(line_total), payments(amount)",
+        "id, pet_id, status, reason, cancel_reason, arrived_at, pet:pets(name), vet:profiles!visits_vet_id_fkey(full_name), consultation:consultations(diagnosis), invoice_items(line_total), payments(amount)",
       )
       .eq("owner_id", id)
       .order("arrived_at", { ascending: false })
@@ -45,7 +46,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
   const vets = (vetRows ?? []).map((v) => ({ id: v.id, name: v.full_name || "Vet" }));
   // A pet with an open visit shows its status instead of the "Open visit" button.
   const openVisitOf = new Map(
-    (visits ?? []).filter((v) => OPEN_STATUSES.includes(v.status)).map((v) => [v.pet_id, v.status]),
+    (visits ?? []).filter((v) => OPEN_STATUSES.includes(v.status)).map((v) => [v.pet_id, { id: v.id, status: v.status }]),
   );
   const today = todayInBeirut();
 
@@ -128,8 +129,11 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                 {pet.deceased_at && <Badge variant="outline">Died {formatDate(pet.deceased_at)}</Badge>}
                 {!pet.deceased_at &&
                   (openVisitOf.has(pet.id) ? (
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[openVisitOf.get(pet.id)!]}`}>
-                      {VISIT_STATUS_LABEL[openVisitOf.get(pet.id)!]}
+                    <span className="flex items-center gap-1">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[openVisitOf.get(pet.id)!.status]}`}>
+                        {VISIT_STATUS_LABEL[openVisitOf.get(pet.id)!.status]}
+                      </span>
+                      <CancelVisitDialog visitId={openVisitOf.get(pet.id)!.id} petName={pet.name} />
                     </span>
                   ) : (
                     <OpenVisitDialog petId={pet.id} petName={pet.name} allergies={pet.allergies} vets={vets} />
@@ -194,6 +198,11 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[v.status]}`}>
                           {VISIT_STATUS_LABEL[v.status]}
                         </span>
+                        {v.status === "cancelled" && v.cancel_reason && (
+                          <span className="mt-0.5 block max-w-40 truncate text-xs text-muted-foreground" title={v.cancel_reason}>
+                            {v.cancel_reason}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{formatMoney(money?.total)}</TableCell>
                       <TableCell className={`text-right tabular-nums ${owes ? "font-medium text-destructive" : ""}`}>

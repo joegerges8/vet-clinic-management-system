@@ -759,6 +759,7 @@ export type Database = {
         Row: {
           appointment_id: string | null
           arrived_at: string
+          cancel_reason: string | null
           closed_at: string | null
           consultation_started_at: string | null
           created_by: string | null
@@ -775,6 +776,7 @@ export type Database = {
         Insert: {
           appointment_id?: string | null
           arrived_at?: string
+          cancel_reason?: string | null
           closed_at?: string | null
           consultation_started_at?: string | null
           created_by?: string | null
@@ -790,6 +792,7 @@ export type Database = {
         Update: {
           appointment_id?: string | null
           arrived_at?: string
+          cancel_reason?: string | null
           closed_at?: string | null
           consultation_started_at?: string | null
           created_by?: string | null

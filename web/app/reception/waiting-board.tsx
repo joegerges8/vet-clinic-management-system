@@ -9,6 +9,8 @@ import { formatTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import type { VisitStatus } from "@/lib/visit";
 
+import { CancelVisitDialog } from "../customers/cancel-visit-dialog";
+
 const COLUMNS: { status: VisitStatus; title: string; accent: string; empty: string }[] = [
   { status: "waiting", title: "Waiting", accent: "border-t-amber-400", empty: "Nobody waiting." },
   { status: "in_consultation", title: "With the vet", accent: "border-t-sky-400", empty: "No consultations right now." },
@@ -121,8 +123,8 @@ function BoardCard({ visit: v, now }: { visit: BoardVisit; now: number | null })
   const label = v.status === "waiting" ? "Arrived" : v.status === "in_consultation" ? "Started" : "Ready";
 
   return (
-    <li>
-      <Link href={`/customers/${v.ownerId}`} className="block rounded-lg border px-3 py-2 hover:border-zinc-300 hover:bg-zinc-50">
+    <li className="rounded-lg border hover:border-zinc-300">
+      <Link href={`/customers/${v.ownerId}`} className="block rounded-t-lg px-3 pt-2 pb-1 hover:bg-zinc-50">
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-medium">
             {v.petName} <span className="text-xs font-normal text-muted-foreground">({v.species})</span>
@@ -143,6 +145,9 @@ function BoardCard({ visit: v, now }: { visit: BoardVisit; now: number | null })
           )}
         </div>
       </Link>
+      <div className="flex justify-end px-1 pb-1">
+        <CancelVisitDialog visitId={v.id} petName={v.petName} />
+      </div>
     </li>
   );
 }

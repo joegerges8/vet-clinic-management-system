@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { isUuid } from "@/lib/owner";
 import { createClient } from "@/lib/supabase/server";
+import { OPEN_STATUSES } from "@/lib/visit";
 
 const openVisitSchema = z.object({
   petId: z.string().refine(isUuid, "Unknown pet."),
@@ -50,6 +51,47 @@ export async function openVisit(input: OpenVisitInput): Promise<OpenVisitResult>
   }
 
   revalidatePath(`/customers/${pet.owner_id}`);
+  revalidatePath("/reception");
+  revalidatePath("/vet");
+  return { id: data.id };
+}
+
+const cancelVisitSchema = z.object({
+  visitId: z.string().refine(isUuid, "Unknown visit."),
+  reason: z.string().trim().min(1, "Choose or write why the visit is cancelled.").max(300, "Keep it under 300 characters."),
+});
+
+/**
+ * Cancels a visit that is still open (customer left, opened by mistake, ...).
+ * The database refuses when a payment was already taken; staff may cancel, admins always.
+ */
+export async function cancelVisit(input: z.infer<typeof cancelVisitSchema>): Promise<OpenVisitResult> {
+  await requireRole(["reception", "vet"]);
+
+  const parsed = cancelVisitSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check the form and try again." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("visits")
+    .update({ status: "cancelled", cancel_reason: parsed.data.reason })
+    .eq("id", parsed.data.visitId)
+    .in("status", OPEN_STATUSES) // only visits still in progress
+    .select("id, owner_id")
+    .maybeSingle();
+
+  if (error?.hint === "visit_has_payment") {
+    return { error: "A payment was already taken for this visit, so it cannot be cancelled. Finish it at checkout." };
+  }
+  if (error) {
+    console.error("cancelVisit failed", error);
+    return { error: "The visit could not be cancelled. Try again, or ask the administrator." };
+  }
+  if (!data) return { error: "This visit is already finished or cancelled." };
+
+  revalidatePath(`/customers/${data.owner_id}`);
   revalidatePath("/reception");
   revalidatePath("/vet");
   return { id: data.id };
