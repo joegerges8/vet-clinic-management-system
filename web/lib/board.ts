@@ -121,9 +121,14 @@ export function startOfDayInBeirut(day: string): string {
 /** A doctor of the clinic. The vets share one login; each visit records its doctor. */
 export type Doctor = { id: string; name: string };
 
-/** Active doctors, by name. */
+/** Active doctors, in the clinic's chosen order (Dr Vera, Dr Hayat, Dr George). */
 export async function loadDoctors(supabase: SupabaseClient<Database>): Promise<Doctor[]> {
-  const { data, error } = await supabase.from("doctors").select("id, name").eq("active", true).order("name");
+  const { data, error } = await supabase
+    .from("doctors")
+    .select("id, name")
+    .eq("active", true)
+    .order("position")
+    .order("name");
   if (error) throw error;
   return data ?? [];
 }

@@ -261,6 +261,7 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          position: number
         }
         ComputedFields: never
         Insert: {
@@ -268,12 +269,14 @@ export type Database = {
           created_at?: string
           id?: string
           name: string
+          position?: number
         }
         Update: {
           active?: boolean
           created_at?: string
           id?: string
           name?: string
+          position?: number
         }
         Relationships: []
       }
