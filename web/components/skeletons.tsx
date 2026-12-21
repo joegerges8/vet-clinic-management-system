@@ -36,6 +36,23 @@ export function ProfileSkeleton() {
   );
 }
 
+/** Reception waiting board: three columns. */
+export function BoardSkeleton() {
+  return (
+    <section className="space-y-3" aria-busy="true" aria-label="Loading">
+      <Bar className="h-7 w-40" />
+      <div className="grid gap-4 md:grid-cols-3">
+        {Array.from({ length: 3 }, (_, i) => (
+          <div key={i} className="space-y-2 rounded-xl border border-t-4 bg-white p-2">
+            <Bar className="mx-2 my-1 h-5 w-24" />
+            <Bar className="h-20 w-full" />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** Customer form (new or edit). */
 export function FormSkeleton() {
   return (
