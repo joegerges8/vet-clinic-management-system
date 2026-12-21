@@ -38,7 +38,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
     supabase
       .from("visits")
       .select(
-        "id, pet_id, status, reason, cancel_reason, arrived_at, pet:pets(name), vet:profiles!visits_vet_id_fkey(full_name), consultation:consultations(diagnosis), invoice_items(line_total), payments(amount)",
+        "id, pet_id, status, reason, cancel_reason, arrived_at, pet:pets(name), doctor:doctors(name), consultation:consultations(diagnosis), invoice_items(line_total), payments(amount)",
       )
       .eq("owner_id", id)
       .order("arrived_at", { ascending: false })
@@ -217,7 +217,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                       <TableCell className="max-w-48 truncate" title={v.consultation?.diagnosis ?? undefined}>
                         {v.consultation?.diagnosis || <span className="text-muted-foreground">—</span>}
                       </TableCell>
-                      <TableCell>{v.vet?.full_name || <span className="text-muted-foreground">—</span>}</TableCell>
+                      <TableCell>{v.doctor?.name ? `Dr ${v.doctor.name}` : <span className="text-muted-foreground">—</span>}</TableCell>
                       <TableCell>
                         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[v.status]}`}>
                           {VISIT_STATUS_LABEL[v.status]}

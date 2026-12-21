@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, CircleAlertIcon, LoaderIcon, PlayIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import { CheckIcon, CircleAlertIcon, LoaderIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -11,11 +11,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import type { Doctor } from "@/lib/board";
 import { formatDate, formatMoney } from "@/lib/format";
 import { addDays, type CatalogOption, type ConsultationInput } from "@/lib/vet";
 import type { VisitStatus } from "@/lib/visit";
 
-import { finishVisit, reopenVisit, startVisit } from "../../actions";
+import { finishVisit, reopenVisit } from "../../actions";
+import { StartButtons } from "../../start-buttons";
 import {
   BillingTab,
   PrescriptionsTab,
@@ -38,6 +40,8 @@ export function VisitForm({
   prescriptions,
   items,
   catalog,
+  doctors,
+  busy,
 }: {
   visitId: string;
   status: VisitStatus;
@@ -50,6 +54,9 @@ export function VisitForm({
   prescriptions: VisitPrescription[];
   items: VisitInvoiceItem[];
   catalog: CatalogOption[];
+  doctors: Doctor[];
+  /** Doctor id → the pet they are with now. */
+  busy: Record<string, string>;
 }) {
   const editable = status === "in_consultation";
   const { values, set, state, fieldErrors, flush } = useConsultationAutosave(visitId, consultation, editable);
@@ -76,6 +83,8 @@ export function VisitForm({
           items.length === 0 && "Nothing on the bill: reception will have nothing to charge.",
         ].filter((w): w is string => !!w)}
         total={total}
+        doctors={doctors}
+        busy={busy}
       />
 
       <Tabs defaultValue="exam" className="gap-3">
@@ -208,6 +217,8 @@ function StatusBar({
   flush,
   warnings,
   total,
+  doctors,
+  busy,
 }: {
   visitId: string;
   status: VisitStatus;
@@ -216,6 +227,8 @@ function StatusBar({
   flush: () => Promise<boolean>;
   warnings: string[];
   total: number;
+  doctors: Doctor[];
+  busy: Record<string, string>;
 }) {
   const router = useRouter();
   const [pending, startPending] = useTransition();
@@ -264,11 +277,7 @@ function StatusBar({
       )}
 
       <div className="ml-auto">
-        {status === "waiting" && (
-          <Button disabled={pending} onClick={() => act(() => startVisit(visitId), "Consultation started.")}>
-            <PlayIcon /> {pending ? "Starting…" : "Start consultation"}
-          </Button>
-        )}
+        {status === "waiting" && <StartButtons visitId={visitId} doctors={doctors} busy={busy} then="refresh" />}
         {status === "in_consultation" && (
           <Button disabled={pending} onClick={() => setConfirming(true)}>
             <CheckIcon /> Finish

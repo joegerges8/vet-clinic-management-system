@@ -73,7 +73,7 @@ function BoardCard({ visit: v, now }: { visit: BoardVisit; now: number | null })
         <div className="text-sm text-muted-foreground">{v.ownerName}</div>
         <div className="mt-1 line-clamp-2 text-sm">{v.reason}</div>
         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-          {v.vetName && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-900">Dr {v.vetName}</span>}
+          {v.doctorName && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-900">Dr {v.doctorName}</span>}
           {v.allergies && (
             <span className="inline-flex items-center gap-1 rounded bg-red-50 px-1.5 py-0.5 text-red-800">
               <TriangleAlertIcon className="size-3" /> {v.allergies}

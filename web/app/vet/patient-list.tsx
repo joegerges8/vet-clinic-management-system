@@ -1,84 +1,72 @@
 "use client";
 
-import { ChevronRightIcon, PlayIcon, TriangleAlertIcon } from "lucide-react";
+import { ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useEffect, useState } from "react";
 
 import { LiveIndicator } from "@/components/live-indicator";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { loadSeenToday, type BoardVisit, type SeenVisit } from "@/lib/board";
+import { buttonVariants } from "@/components/ui/button";
+import { loadSeenToday, type BoardVisit, type Doctor, type SeenVisit } from "@/lib/board";
 import { formatTime } from "@/lib/format";
 import { petAge } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/client";
 import { minutesSince, useLiveBoard } from "@/lib/use-live-board";
 import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
 
-import { startVisit } from "./actions";
+import { StartButtons } from "./start-buttons";
 
 /**
- * The vet's list of today's patients, updating live: who is with a vet now, and who is waiting
- * (oldest first). Waiting patients belong to no vet: whoever clicks Start takes the patient.
+ * The vets' list of today's patients, updating live: who is waiting (oldest first), and who was
+ * seen today (patients a doctor is still with come first). The vets share one login: a waiting patient is taken
+ * by clicking the doctor's name; each doctor treats one patient at a time.
  */
 export function PatientList({
   initial,
   initialSeen,
   since,
-  myId,
   today,
+  doctors,
 }: {
   initial: BoardVisit[];
   initialSeen: SeenVisit[];
   /** Midnight today (Beirut), as a UTC timestamp. */
   since: string;
-  myId: string;
   today: string;
+  doctors: Doctor[];
 }) {
   const { visits, live, now } = useLiveBoard(initial, "vet-patients");
   const [seen, setSeen] = useState(initialSeen);
 
-  // Any change to the visits (e.g. this vet finishes one) also refreshes "Your patients today".
+  // Any change to the visits (e.g. a doctor finishes one) also refreshes "Seen today".
   useEffect(() => {
     let cancelled = false;
-    loadSeenToday(createClient(), myId, since)
+    loadSeenToday(createClient(), since)
       .then((rows) => !cancelled && setSeen(rows))
       .catch(() => {}); // keep the last list; the live indicator shows connection problems
     return () => {
       cancelled = true;
     };
-  }, [visits, myId, since]);
+  }, [visits, since]);
 
-  // My own consultations first, then the other vets'.
-  const inConsultation = visits
-    .filter((v) => v.status === "in_consultation")
-    .sort((a, b) => Number(b.vetId === myId) - Number(a.vetId === myId));
+  const inConsultation = visits.filter((v) => v.status === "in_consultation");
   const waiting = visits.filter((v) => v.status === "waiting");
-  // A vet treats one patient at a time (the database enforces it too).
-  const myPatient = inConsultation.find((v) => v.vetId === myId);
+  // Doctor id → the pet they are with (one patient at a time; the database enforces it too).
+  const busy: Record<string, string> = {};
+  for (const v of inConsultation) if (v.doctorId) busy[v.doctorId] = v.petName;
 
   return (
     <div className="space-y-6">
       <LiveIndicator state={live} />
 
-      <Section title="With the vet" count={inConsultation.length} empty="No consultations right now.">
-        {inConsultation.map((v) => (
-          <Row key={v.id} visit={v} today={today} now={now} mine={v.vetId === myId} />
-        ))}
-      </Section>
-
       <Section title="Waiting" count={waiting.length} empty="Nobody is waiting.">
-        {myPatient && waiting.length > 0 && (
-          <li className="bg-amber-50 px-4 py-2 text-sm text-amber-900">
-            Finish {myPatient.petName}&apos;s visit to take the next patient.
-          </li>
-        )}
         {waiting.map((v) => (
-          <Row key={v.id} visit={v} today={today} now={now} mine={v.vetId === myId} busy={!!myPatient} />
+          <Row key={v.id} visit={v} today={today} now={now}>
+            <StartButtons visitId={v.id} doctors={doctors} busy={busy} />
+          </Row>
         ))}
       </Section>
 
-      <Section title="Your patients today" count={seen.length} empty="Patients you finish today will be listed here.">
+      <Section title="Seen today" count={seen.length} empty="Patients taken today will be listed here.">
         {seen.map((v) => (
           <SeenRow key={v.id} visit={v} />
         ))}
@@ -113,36 +101,21 @@ function Section({
   );
 }
 
+/** A waiting patient; `children` is the Start buttons. */
 function Row({
   visit: v,
   today,
   now,
-  mine,
-  busy = false,
+  children,
 }: {
   visit: BoardVisit;
   today: string;
   now: number | null;
-  mine: boolean;
-  /** The vet is already with a patient, so cannot start another. */
-  busy?: boolean;
+  children: React.ReactNode;
 }) {
-  const router = useRouter();
-  const [starting, startStarting] = useTransition();
   const waiting = v.status === "waiting";
   const since = waiting ? v.arrivedAt : (v.startedAt ?? v.arrivedAt);
   const age = petAge(v.birthDate, today);
-
-  function start() {
-    startStarting(async () => {
-      const result = await startVisit(v.id);
-      if ("error" in result) {
-        toast.error(result.error);
-        return;
-      }
-      router.push(`/vet/visits/${v.id}`);
-    });
-  }
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
@@ -161,10 +134,8 @@ function Row({
               <TriangleAlertIcon className="size-3" /> Allergies: {v.allergies}
             </span>
           )}
-          {!waiting && v.vetName && (
-            <span className={`rounded px-1.5 py-0.5 ${mine ? "bg-teal-50 text-teal-900" : "bg-sky-50 text-sky-900"}`}>
-              {mine ? "You" : `Dr ${v.vetName}`}
-            </span>
+          {!waiting && v.doctorName && (
+            <span className="rounded bg-teal-50 px-1.5 py-0.5 font-medium text-teal-900">Dr {v.doctorName}</span>
           )}
         </div>
       </div>
@@ -174,25 +145,12 @@ function Row({
         {now !== null && <div className="text-sm font-medium text-foreground">{minutesSince(since, now)}</div>}
       </div>
 
-      {waiting ? (
-        <Button
-          onClick={start}
-          disabled={starting || busy}
-          title={busy ? "Finish your current patient first" : undefined}
-          className="min-w-24"
-        >
-          <PlayIcon /> {starting ? "Starting…" : "Start"}
-        </Button>
-      ) : (
-        <Link href={`/vet/visits/${v.id}`} className={buttonVariants({ variant: mine ? "default" : "outline", className: "min-w-24" })}>
-          Open <ChevronRightIcon />
-        </Link>
-      )}
+      {children}
     </li>
   );
 }
 
-/** A patient this vet treated earlier today: opens the visit; the owner's name opens their profile. */
+/** A patient taken today (still with a doctor, or finished): opens the visit; the owner's name opens their profile. */
 function SeenRow({ visit: v }: { visit: SeenVisit }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
@@ -209,10 +167,14 @@ function SeenRow({ visit: v }: { visit: SeenVisit }) {
           {v.diagnosis || v.reason}
         </p>
       </div>
+      {v.doctorName && <span className="text-sm text-muted-foreground">Dr {v.doctorName}</span>}
       <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[v.status]}`}>
         {VISIT_STATUS_LABEL[v.status]}
       </span>
-      <Link href={`/vet/visits/${v.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+      <Link
+        href={`/vet/visits/${v.id}`}
+        className={buttonVariants({ variant: v.status === "in_consultation" ? "default" : "outline", size: "sm" })}
+      >
         Open <ChevronRightIcon />
       </Link>
     </li>

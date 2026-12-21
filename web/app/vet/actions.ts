@@ -55,38 +55,44 @@ async function visitInConsultation(
 // Visit status
 // ---------------------------------------------------------------------------
 
-/** True when the database refused because the vet already has a patient (one consultation per vet). */
+/** True when the database refused because the doctor already has a patient (one consultation per doctor). */
 function isBusyError(error: { code?: string; message?: string } | null): boolean {
-  return error?.code === "23505" && !!error.message?.includes("visits_one_consultation_per_vet");
+  return error?.code === "23505" && !!error.message?.includes("visits_one_consultation_per_doctor");
 }
 
-/** "Finish Max first: …", naming the patient the vet is already with. */
-async function busyMessage(supabase: Supabase, vetId: string): Promise<string> {
-  const { data } = await supabase
-    .from("visits")
-    .select("pet:pets(name)")
-    .eq("vet_id", vetId)
-    .eq("status", "in_consultation")
-    .maybeSingle();
-  const name = data?.pet?.name;
-  return `You are already with ${name ?? "a patient"}. Finish ${name ? "that visit" : "it"} before taking another patient.`;
+/** "Dr Hayat is already with Max…", naming the patient the doctor is with. */
+async function busyMessage(supabase: Supabase, doctorId: string): Promise<string> {
+  const [{ data: doctor }, { data: current }] = await Promise.all([
+    supabase.from("doctors").select("name").eq("id", doctorId).maybeSingle(),
+    supabase.from("visits").select("pet:pets(name)").eq("doctor_id", doctorId).eq("status", "in_consultation").maybeSingle(),
+  ]);
+  const who = doctor ? `Dr ${doctor.name}` : "This doctor";
+  const pet = current?.pet?.name;
+  return `${who} is already with ${pet ?? "a patient"}. Finish that visit before taking another patient.`;
 }
 
-/** Start: the visit moves to "with the vet" and is assigned to whoever clicked. */
-export async function startVisit(visitId: string): Promise<ActionResult> {
+/**
+ * Start: the chosen doctor takes the patient; the visit moves to "with the vet".
+ * The vets share one login, so the doctor is picked on the Start button.
+ */
+export async function startVisit(visitId: string, doctorId: string): Promise<ActionResult> {
   const staff = await requireRole(["vet"]);
   if (!isUuid(visitId)) return { error: "Unknown visit." };
+  if (!isUuid(doctorId)) return { error: "Choose the doctor who takes this patient." };
 
   const supabase = await createClient();
+  const { data: doctor } = await supabase.from("doctors").select("active").eq("id", doctorId).maybeSingle();
+  if (!doctor?.active) return { error: "Unknown doctor." };
+
   const { data, error } = await supabase
     .from("visits")
-    .update({ status: "in_consultation", vet_id: staff.id })
+    .update({ status: "in_consultation", vet_id: staff.id, doctor_id: doctorId })
     .eq("id", visitId)
     .eq("status", "waiting")
     .select("id, owner_id")
     .maybeSingle();
 
-  if (isBusyError(error)) return { error: await busyMessage(supabase, staff.id) };
+  if (isBusyError(error)) return { error: await busyMessage(supabase, doctorId) };
   if (error) {
     console.error("startVisit failed", error);
     return { error: `The consultation could not be started. ${TRY_AGAIN}` };
@@ -94,11 +100,11 @@ export async function startVisit(visitId: string): Promise<ActionResult> {
   if (!data) {
     const { data: now } = await supabase
       .from("visits")
-      .select("status, vet:profiles!visits_vet_id_fkey(full_name)")
+      .select("status, doctor:doctors(name)")
       .eq("id", visitId)
       .maybeSingle();
     if (now?.status === "in_consultation") {
-      return { error: `${now.vet?.full_name ? "Dr " + now.vet.full_name : "Another vet"} has already started this visit.` };
+      return { error: `${now.doctor?.name ? "Dr " + now.doctor.name : "Another doctor"} has already taken this patient.` };
     }
     return { error: "This visit is no longer waiting." };
   }
@@ -130,7 +136,7 @@ export async function finishVisit(visitId: string): Promise<ActionResult> {
 
 /** Reopen a finished visit to correct it, as long as reception has not taken a payment. */
 export async function reopenVisit(visitId: string): Promise<ActionResult> {
-  const staff = await requireRole(["vet"]);
+  await requireRole(["vet"]);
   if (!isUuid(visitId)) return { error: "Unknown visit." };
 
   const supabase = await createClient();
@@ -145,10 +151,9 @@ export async function reopenVisit(visitId: string): Promise<ActionResult> {
     .select("id, owner_id")
     .maybeSingle();
   if (isBusyError(error)) {
-    // The visit goes back to its own vet, who is with another patient right now.
-    const { data: visit } = await supabase.from("visits").select("vet_id").eq("id", visitId).maybeSingle();
-    if (visit?.vet_id === staff.id) return { error: await busyMessage(supabase, staff.id) };
-    return { error: "The vet of this visit is with another patient. Reopen it once that consultation is finished." };
+    // The visit goes back to its own doctor, who is with another patient right now.
+    const { data: visit } = await supabase.from("visits").select("doctor_id").eq("id", visitId).maybeSingle();
+    return { error: visit?.doctor_id ? await busyMessage(supabase, visit.doctor_id) : `The visit could not be reopened. ${TRY_AGAIN}` };
   }
   if (error) {
     console.error("reopenVisit failed", error);

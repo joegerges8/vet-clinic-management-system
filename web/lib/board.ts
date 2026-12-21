@@ -19,8 +19,9 @@ export type BoardVisit = {
   species: string;
   allergies: string | null;
   birthDate: string | null;
-  vetId: string | null;
-  vetName: string | null;
+  /** The doctor treating the patient (set when a doctor takes the patient). */
+  doctorId: string | null;
+  doctorName: string | null;
 };
 
 /**
@@ -31,7 +32,7 @@ export async function loadBoard(supabase: SupabaseClient<Database>): Promise<Boa
   const { data, error } = await supabase
     .from("visits")
     .select(
-      "id, status, reason, arrived_at, consultation_started_at, ready_at, pet_id, owner_id, vet_id, pet:pets(name, species, allergies, birth_date), owner:owners(first_name, last_name, phone), vet:profiles!visits_vet_id_fkey(full_name)",
+      "id, status, reason, arrived_at, consultation_started_at, ready_at, pet_id, owner_id, doctor_id, pet:pets(name, species, allergies, birth_date), owner:owners(first_name, last_name, phone), doctor:doctors(name)",
     )
     .in("status", OPEN_STATUSES)
     .order("arrived_at");
@@ -52,8 +53,8 @@ export async function loadBoard(supabase: SupabaseClient<Database>): Promise<Boa
     species: v.pet?.species ?? "",
     allergies: v.pet?.allergies ?? null,
     birthDate: v.pet?.birth_date ?? null,
-    vetId: v.vet_id,
-    vetName: v.vet?.full_name || null,
+    doctorId: v.doctor_id,
+    doctorName: v.doctor?.name ?? null,
   }));
 }
 
@@ -68,29 +69,31 @@ export type SeenVisit = {
   petName: string;
   species: string;
   diagnosis: string | null;
+  doctorName: string | null;
 };
 
 /**
- * Visits this vet started since `sinceIso` (midnight in Beirut) and has finished: newest first.
- * Lets the vet go back to a patient from earlier in the day without searching.
+ * "Seen today": patients a doctor is with now, then visits started since `sinceIso` (midnight in
+ * Beirut) and finished, newest first. Lets the vets go back to a patient without searching.
  */
-export async function loadSeenToday(
-  supabase: SupabaseClient<Database>,
-  vetId: string,
-  sinceIso: string,
-): Promise<SeenVisit[]> {
+export async function loadSeenToday(supabase: SupabaseClient<Database>, sinceIso: string): Promise<SeenVisit[]> {
   const { data, error } = await supabase
     .from("visits")
     .select(
-      "id, status, reason, consultation_started_at, owner_id, pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis)",
+      "id, status, reason, consultation_started_at, owner_id, pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis), doctor:doctors(name)",
     )
-    .eq("vet_id", vetId)
-    .in("status", ["ready_for_payment", "closed"])
-    .gte("consultation_started_at", sinceIso)
+    // Patients a doctor is still with (whenever started), and those finished since midnight.
+    .or(
+      `status.eq.in_consultation,and(status.in.(ready_for_payment,closed),consultation_started_at.gte.${sinceIso})`,
+    )
     .order("consultation_started_at", { ascending: false });
   if (error) throw error;
 
-  return (data ?? []).map((v) => ({
+  // Still with a doctor first, then the finished ones, newest first.
+  const rows = [...(data ?? [])].sort(
+    (a, b) => Number(b.status === "in_consultation") - Number(a.status === "in_consultation"),
+  );
+  return rows.map((v) => ({
     id: v.id,
     status: v.status,
     reason: v.reason,
@@ -100,6 +103,7 @@ export async function loadSeenToday(
     petName: v.pet?.name ?? "",
     species: v.pet?.species ?? "",
     diagnosis: v.consultation?.diagnosis ?? null,
+    doctorName: v.doctor?.name ?? null,
   }));
 }
 
@@ -112,4 +116,14 @@ export function startOfDayInBeirut(day: string): string {
     if (hour.format(candidate) === "00") return candidate.toISOString();
   }
   return new Date(Date.UTC(y, m - 1, d, -2)).toISOString();
+}
+
+/** A doctor of the clinic. The vets share one login; each visit records its doctor. */
+export type Doctor = { id: string; name: string };
+
+/** Active doctors, by name. */
+export async function loadDoctors(supabase: SupabaseClient<Database>): Promise<Doctor[]> {
+  const { data, error } = await supabase.from("doctors").select("id, name").eq("active", true).order("name");
+  if (error) throw error;
+  return data ?? [];
 }

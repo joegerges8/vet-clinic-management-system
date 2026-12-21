@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { formatDate, formatPhone, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
+import { loadDoctors } from "@/lib/board";
 import { createClient } from "@/lib/supabase/server";
 import { consultationToInput, type CatalogOption } from "@/lib/vet";
 import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
@@ -25,14 +26,22 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
   const { data: visit } = await supabase
     .from("visits")
     .select(
-      "id, status, reason, arrived_at, pet_id, owner_id, vet:profiles!visits_vet_id_fkey(full_name), pet:pets(id, name, species, breed, sex, neutered, birth_date, color, microchip_no, allergies, chronic_conditions, notes, deceased_at), owner:owners(first_name, last_name, phone)",
+      "id, status, reason, arrived_at, pet_id, owner_id, doctor:doctors(name), pet:pets(id, name, species, breed, sex, neutered, birth_date, color, microchip_no, allergies, chronic_conditions, notes, deceased_at), owner:owners(first_name, last_name, phone)",
     )
     .eq("id", id)
     .maybeSingle();
   if (!visit || !visit.pet || !visit.owner) notFound();
 
-  const [{ data: consultation }, { data: prescriptions }, { data: items }, { data: catalogRows }, { data: history }, { data: petVaccinations }] =
-    await Promise.all([
+  const [
+    { data: consultation },
+    { data: prescriptions },
+    { data: items },
+    { data: catalogRows },
+    { data: history },
+    { data: petVaccinations },
+    doctors,
+    { data: treating },
+  ] = await Promise.all([
       supabase
         .from("consultations")
         .select("weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days, reception_message")
@@ -56,7 +65,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
       supabase
         .from("visits")
         .select(
-          "id, status, reason, arrived_at, vet:profiles!visits_vet_id_fkey(full_name), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions)",
+          "id, status, reason, arrived_at, doctor:doctors(name), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions)",
         )
         .eq("pet_id", visit.pet_id)
         .neq("id", id)
@@ -69,7 +78,12 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
         .eq("pet_id", visit.pet_id)
         .order("date_given", { ascending: false })
         .order("created_at", { ascending: false }),
+      loadDoctors(supabase),
+      // Which doctors are with a patient now (for the Start buttons: one patient at a time).
+      supabase.from("visits").select("doctor_id, pet:pets(name)").eq("status", "in_consultation"),
     ]);
+  const busy: Record<string, string> = {};
+  for (const t of treating ?? []) if (t.doctor_id) busy[t.doctor_id] = t.pet?.name ?? "a patient";
 
   const today = todayInBeirut();
   const catalog: CatalogOption[] = (catalogRows ?? []).map((c) => ({
@@ -86,7 +100,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
     status: v.status,
     reason: v.reason,
     arrived_at: v.arrived_at,
-    vetName: v.vet?.full_name || null,
+    vetName: v.doctor?.name ?? null,
     consultation: v.consultation,
     vaccinations: v.vaccinations,
     prescriptions: v.prescriptions,
@@ -120,7 +134,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
           </span>
           <span className="text-sm text-muted-foreground">
             Arrived {formatDate(visit.arrived_at)} {formatTime(visit.arrived_at)}
-            {visit.vet?.full_name && ` · Dr ${visit.vet.full_name}`}
+            {visit.doctor?.name && ` · Dr ${visit.doctor.name}`}
           </span>
         </div>
       </div>
@@ -152,6 +166,8 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
             prescriptions={prescriptions ?? []}
             items={items ?? []}
             catalog={catalog}
+            doctors={doctors}
+            busy={busy}
           />
         </div>
       </div>

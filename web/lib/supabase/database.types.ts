@@ -255,6 +255,28 @@ export type Database = {
           },
         ]
       }
+      doctors: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
       invoice_items: {
         Row: {
           added_by: string | null
@@ -766,6 +788,7 @@ export type Database = {
           closed_at: string | null
           consultation_started_at: string | null
           created_by: string | null
+          doctor_id: string | null
           id: string
           owner_id: string
           pet_id: string
@@ -783,6 +806,7 @@ export type Database = {
           closed_at?: string | null
           consultation_started_at?: string | null
           created_by?: string | null
+          doctor_id?: string | null
           id?: string
           owner_id: string
           pet_id: string
@@ -799,6 +823,7 @@ export type Database = {
           closed_at?: string | null
           consultation_started_at?: string | null
           created_by?: string | null
+          doctor_id?: string | null
           id?: string
           owner_id?: string
           pet_id?: string
@@ -821,6 +846,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "visits_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "doctors"
             referencedColumns: ["id"]
           },
           {
