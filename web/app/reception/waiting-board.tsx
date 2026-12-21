@@ -1,9 +1,10 @@
 "use client";
 
-import { TriangleAlertIcon } from "lucide-react";
+import { ReceiptTextIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 
 import { LiveIndicator } from "@/components/live-indicator";
+import { buttonVariants } from "@/components/ui/button";
 import type { BoardVisit } from "@/lib/board";
 import { formatTime } from "@/lib/format";
 import { minutesSince, useLiveBoard } from "@/lib/use-live-board";
@@ -81,8 +82,13 @@ function BoardCard({ visit: v, now }: { visit: BoardVisit; now: number | null })
           )}
         </div>
       </Link>
-      <div className="flex justify-end px-1 pb-1">
+      <div className="flex items-center justify-end gap-1 px-1 pb-1">
         <CancelVisitDialog visitId={v.id} petName={v.petName} />
+        {v.status === "ready_for_payment" && (
+          <Link href={`/reception/visits/${v.id}/checkout`} className={buttonVariants({ size: "sm" })}>
+            <ReceiptTextIcon /> Bill
+          </Link>
+        )}
       </div>
     </li>
   );

@@ -5,16 +5,15 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
+import { addBillLine, editableVisit } from "@/lib/bill";
 import { createClient } from "@/lib/supabase/server";
 import {
   consultationRow,
   consultationSchema,
-  invoiceItemSchema,
   pastVaccinationSchema,
   prescriptionSchema,
   vaccinationSchema,
   type ConsultationInput,
-  type InvoiceItemInput,
   type PastVaccinationInput,
   type PrescriptionInput,
   type VaccinationInput,
@@ -29,13 +28,14 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 function refresh(visitId: string, ownerId?: string) {
   revalidatePath("/vet");
   revalidatePath(`/vet/visits/${visitId}`);
+  revalidatePath(`/reception/visits/${visitId}/checkout`);
   revalidatePath("/reception");
   if (ownerId) revalidatePath(`/customers/${ownerId}`);
 }
 
 /**
- * The visit, if the vet may still write to it (status "with the vet").
- * Records can only be added during the consultation; after Finish the vet reopens it first.
+ * The visit, if it is with the vet right now (for Finish and Switch doctor).
+ * Records and the bill use editableVisit: they stay editable after Finish, until the visit is closed.
  */
 async function visitInConsultation(
   supabase: Supabase,
@@ -164,37 +164,6 @@ export async function finishVisit(visitId: string): Promise<ActionResult> {
   return { ok: true };
 }
 
-/** Reopen a finished visit to correct it, as long as reception has not taken a payment. */
-export async function reopenVisit(visitId: string): Promise<ActionResult> {
-  await requireRole(["vet"]);
-  if (!isUuid(visitId)) return { error: "Unknown visit." };
-
-  const supabase = await createClient();
-  const { count } = await supabase.from("payments").select("id", { count: "exact", head: true }).eq("visit_id", visitId);
-  if (count) return { error: "Reception has already taken a payment for this visit, so it cannot be reopened." };
-
-  const { data, error } = await supabase
-    .from("visits")
-    .update({ status: "in_consultation" })
-    .eq("id", visitId)
-    .eq("status", "ready_for_payment")
-    .select("id, owner_id")
-    .maybeSingle();
-  if (isBusyError(error)) {
-    // The visit goes back to its own doctor, who is with another patient right now.
-    const { data: visit } = await supabase.from("visits").select("doctor_id").eq("id", visitId).maybeSingle();
-    return { error: visit?.doctor_id ? await busyMessage(supabase, visit.doctor_id) : `The visit could not be reopened. ${TRY_AGAIN}` };
-  }
-  if (error) {
-    console.error("reopenVisit failed", error);
-    return { error: `The visit could not be reopened. ${TRY_AGAIN}` };
-  }
-  if (!data) return { error: "Only a visit that is ready to pay can be reopened." };
-
-  refresh(visitId, data.owner_id);
-  return { ok: true };
-}
-
 // ---------------------------------------------------------------------------
 // Exam and follow-up (saved automatically)
 // ---------------------------------------------------------------------------
@@ -205,7 +174,7 @@ export async function saveConsultation(visitId: string, input: ConsultationInput
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
 
   const supabase = await createClient();
-  const found = await visitInConsultation(supabase, visitId);
+  const found = await editableVisit(supabase, visitId);
   if ("error" in found) return found;
 
   const { error } = await supabase
@@ -223,25 +192,6 @@ export async function saveConsultation(visitId: string, input: ConsultationInput
 // Vaccines
 // ---------------------------------------------------------------------------
 
-/** Adds a billing line for a price-list item (description and price are copied by the database). */
-async function addBillLine(supabase: Supabase, visitId: string, catalogItemId: string, qty: number) {
-  const { data: item } = await supabase
-    .from("catalog_items")
-    .select("name, price, active")
-    .eq("id", catalogItemId)
-    .maybeSingle();
-  if (!item || !item.active) return { error: "This item is not on the price list any more." };
-
-  const { error } = await supabase
-    .from("invoice_items")
-    .insert({ visit_id: visitId, catalog_item_id: catalogItemId, description: item.name, unit_price: item.price, qty });
-  if (error) {
-    console.error("add invoice item failed", error);
-    return { error: `The item could not be added to the bill. ${TRY_AGAIN}` };
-  }
-  return null;
-}
-
 export async function addVaccination(visitId: string, input: VaccinationInput): Promise<ActionResult> {
   await requireRole(["vet"]);
   const parsed = vaccinationSchema.safeParse(input);
@@ -250,7 +200,7 @@ export async function addVaccination(visitId: string, input: VaccinationInput): 
   if (v.dateGiven > todayInBeirut()) return { error: "The date given cannot be in the future." };
 
   const supabase = await createClient();
-  const found = await visitInConsultation(supabase, visitId);
+  const found = await editableVisit(supabase, visitId);
   if ("error" in found) return found;
 
   const { data: vaccine } = await supabase
@@ -287,7 +237,7 @@ export async function removeVaccination(visitId: string, vaccinationId: string):
   await requireRole(["vet"]);
   if (!isUuid(vaccinationId)) return { error: "Unknown vaccine." };
   const supabase = await createClient();
-  const found = await visitInConsultation(supabase, visitId);
+  const found = await editableVisit(supabase, visitId);
   if ("error" in found) return found;
 
   const { error, count } = await supabase
@@ -354,7 +304,7 @@ export async function addPrescription(visitId: string, input: PrescriptionInput)
   const p = parsed.data;
 
   const supabase = await createClient();
-  const found = await visitInConsultation(supabase, visitId);
+  const found = await editableVisit(supabase, visitId);
   if ("error" in found) return found;
 
   const { error } = await supabase.from("prescriptions").insert({
@@ -385,7 +335,7 @@ export async function removePrescription(visitId: string, prescriptionId: string
   await requireRole(["vet"]);
   if (!isUuid(prescriptionId)) return { error: "Unknown prescription." };
   const supabase = await createClient();
-  const found = await visitInConsultation(supabase, visitId);
+  const found = await editableVisit(supabase, visitId);
   if ("error" in found) return found;
 
   const { error, count } = await supabase
@@ -396,46 +346,6 @@ export async function removePrescription(visitId: string, prescriptionId: string
   if (error || !count) {
     if (error) console.error("removePrescription failed", error);
     return { error: `The prescription could not be removed. ${TRY_AGAIN}` };
-  }
-  refresh(visitId, found.visit.owner_id);
-  return { ok: true };
-}
-
-// ---------------------------------------------------------------------------
-// Billing
-// ---------------------------------------------------------------------------
-
-export async function addInvoiceItem(visitId: string, input: InvoiceItemInput): Promise<ActionResult> {
-  await requireRole(["vet"]);
-  const parsed = invoiceItemSchema.safeParse(input);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
-
-  const supabase = await createClient();
-  const found = await visitInConsultation(supabase, visitId);
-  if ("error" in found) return found;
-
-  const billError = await addBillLine(supabase, visitId, parsed.data.catalogItemId, parsed.data.qty);
-  if (billError) return billError;
-
-  refresh(visitId, found.visit.owner_id);
-  return { ok: true };
-}
-
-export async function removeInvoiceItem(visitId: string, itemId: string): Promise<ActionResult> {
-  await requireRole(["vet"]);
-  if (!isUuid(itemId)) return { error: "Unknown item." };
-  const supabase = await createClient();
-  const found = await visitInConsultation(supabase, visitId);
-  if ("error" in found) return found;
-
-  const { error, count } = await supabase
-    .from("invoice_items")
-    .delete({ count: "exact" })
-    .eq("id", itemId)
-    .eq("visit_id", visitId);
-  if (error || !count) {
-    if (error) console.error("removeInvoiceItem failed", error);
-    return { error: `The item could not be removed. ${TRY_AGAIN}` };
   }
   refresh(visitId, found.visit.owner_id);
   return { ok: true };

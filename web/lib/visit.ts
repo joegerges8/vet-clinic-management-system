@@ -22,3 +22,9 @@ export const VISIT_STATUS_CLASS: Record<VisitStatus, string> = {
   closed: "bg-emerald-100 text-emerald-900",
   cancelled: "bg-zinc-100 text-zinc-600",
 };
+
+/**
+ * Statuses in which the medical record and the bill can still be changed: during the consultation,
+ * and after the vet finishes until the visit is closed (vet and reception can still correct it).
+ */
+export const EDITABLE_STATUSES: VisitStatus[] = ["in_consultation", "ready_for_payment"];

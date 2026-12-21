@@ -1,10 +1,11 @@
 "use client";
 
-import { CheckIcon, CircleAlertIcon, LoaderIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import { CheckIcon, CircleAlertIcon, LoaderIcon, TriangleAlertIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { BillEditor, type VisitInvoiceItem } from "@/components/bill-editor";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,19 +15,12 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Doctor } from "@/lib/board";
 import { formatDate, formatMoney } from "@/lib/format";
 import { addDays, type CatalogOption, type ConsultationInput } from "@/lib/vet";
-import type { VisitStatus } from "@/lib/visit";
+import { EDITABLE_STATUSES, type VisitStatus } from "@/lib/visit";
 
-import { finishVisit, reopenVisit } from "../../actions";
+import { finishVisit } from "../../actions";
 import { StartButtons } from "../../start-buttons";
 import { SwitchDoctor } from "./switch-doctor";
-import {
-  BillingTab,
-  PrescriptionsTab,
-  VaccinesTab,
-  type VisitInvoiceItem,
-  type VisitPrescription,
-  type VisitVaccination,
-} from "./record-tabs";
+import { PrescriptionsTab, VaccinesTab, type VisitPrescription, type VisitVaccination } from "./record-tabs";
 import { useConsultationAutosave, type SaveState } from "./use-autosave";
 
 export function VisitForm({
@@ -62,7 +56,8 @@ export function VisitForm({
   /** The doctor treating this patient (none while waiting). */
   doctor: Doctor | null;
 }) {
-  const editable = status === "in_consultation";
+  // Editable during the consultation and after Finish, until reception closes the visit.
+  const editable = EDITABLE_STATUSES.includes(status);
   const { values, set, state, fieldErrors, flush } = useConsultationAutosave(visitId, consultation, editable);
   const total = items.reduce((sum, i) => sum + (i.line_total ?? 0), 0);
 
@@ -147,7 +142,14 @@ export function VisitForm({
           </TabsContent>
 
           <TabsContent value="billing">
-            <BillingTab visitId={visitId} readOnly={!editable} items={items} catalog={catalog} />
+            <BillEditor
+              visitId={visitId}
+              readOnly={!editable}
+              items={items}
+              catalog={catalog}
+              emptyText="Nothing billed yet. Vaccines and prescriptions from the price list are added here when you record them."
+              note="Reception can also add or remove items before the customer pays."
+            />
           </TabsContent>
 
           <TabsContent value="follow-up" className="space-y-4">
@@ -241,19 +243,6 @@ function StatusBar({
   const [pending, startPending] = useTransition();
   const [confirming, setConfirming] = useState(false);
 
-  function act(action: () => Promise<{ ok: true } | { error: string }>, success: string, then?: () => void) {
-    startPending(async () => {
-      const result = await action();
-      if ("error" in result) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(success);
-      if (then) then();
-      else router.refresh();
-    });
-  }
-
   function finish() {
     startPending(async () => {
       if (!(await flush())) {
@@ -282,10 +271,10 @@ function StatusBar({
         busy={busy}
         canSwitch={status === "in_consultation"}
       />
-      {status === "in_consultation" && <SaveIndicator state={saveState} />}
+      {EDITABLE_STATUSES.includes(status) && <SaveIndicator state={saveState} />}
       {status === "waiting" && <span className="text-sm text-muted-foreground">Waiting. Start the consultation to write the record.</span>}
       {status === "ready_for_payment" && (
-        <span className="text-sm text-muted-foreground">Finished: waiting for payment at reception. Reopen it to make changes.</span>
+        <span className="text-sm text-muted-foreground">Finished: waiting for payment. You can still correct the record and the bill.</span>
       )}
       {(status === "closed" || status === "cancelled") && (
         <span className="text-sm text-muted-foreground">This visit is {status}. Its record can no longer be changed.</span>
@@ -296,11 +285,6 @@ function StatusBar({
         {status === "in_consultation" && (
           <Button disabled={pending} onClick={() => setConfirming(true)}>
             <CheckIcon /> Finish
-          </Button>
-        )}
-        {status === "ready_for_payment" && (
-          <Button variant="outline" disabled={pending} onClick={() => act(() => reopenVisit(visitId), "Visit reopened.")}>
-            <RotateCcwIcon /> {pending ? "Reopening…" : "Reopen"}
           </Button>
         )}
       </div>
