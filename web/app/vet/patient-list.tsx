@@ -27,14 +27,10 @@ export function PatientList({ initial, myId, today }: { initial: BoardVisit[]; m
     .filter((v) => v.status === "in_consultation")
     .sort((a, b) => Number(b.vetId === myId) - Number(a.vetId === myId));
   const waiting = visits.filter((v) => v.status === "waiting");
-  const readyCount = visits.filter((v) => v.status === "ready_for_payment").length;
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3 text-sm text-muted-foreground">
-        <LiveIndicator state={live} />
-        {readyCount > 0 && <span>· {readyCount} waiting to pay at reception</span>}
-      </div>
+      <LiveIndicator state={live} />
 
       <Section title="With the vet" count={inConsultation.length} empty="No consultations right now.">
         {inConsultation.map((v) => (
