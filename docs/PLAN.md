@@ -68,7 +68,7 @@ What the database already does by itself:
 - **Closed visits are locked**: medical and billing records cannot change after closing (admin excepted), and every change is in the audit log.
 - **Vaccines**: next due date is filled from the catalog's `vaccine_valid_days`.
 - **Reminders**: booking an appointment queues a confirmation and a 24-hour reminder; a vaccination queues a reminder 7 days before the due date at 10:00 Beirut time. Rescheduling or cancelling updates the queue. Every customer gets reminders (`whatsapp_opt_in` defaults to true; set it to false for a customer who asks to stop).
-- **Access**: RLS policies per role. Reception cannot write medical records; vets cannot take payments; only admins delete.
+- **Access**: RLS policies per role. Reception cannot write medical records; vets cannot take payments; only admins delete. Vets can also create and edit customers and pets and open visits (shared `/customers` pages).
 
 All times are stored in UTC (`timestamptz`) and displayed in Beirut time.
 

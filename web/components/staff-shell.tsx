@@ -7,11 +7,18 @@ import { NavLinks, type NavItem } from "./nav-links";
 
 /** Menu per role. Admins see every section. */
 const NAV: Record<Role, NavItem[]> = {
-  reception: [{ href: "/reception", label: "Reception" }],
-  vet: [{ href: "/vet", label: "Patients" }],
+  reception: [
+    { href: "/reception", label: "Reception" },
+    { href: "/customers", label: "Customers" },
+  ],
+  vet: [
+    { href: "/vet", label: "Patients" },
+    { href: "/customers", label: "Customers" },
+  ],
   admin: [
     { href: "/reception", label: "Reception" },
     { href: "/vet", label: "Vet" },
+    { href: "/customers", label: "Customers" },
     { href: "/admin", label: "Admin" },
   ],
 };

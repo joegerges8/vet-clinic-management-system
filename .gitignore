@@ -7,6 +7,9 @@ supabase/.branches/
 .env.local
 *.env.local
 
+# Graphify code map (generated, rebuilt locally)
+graphify-out/
+
 # OS / editors
 .DS_Store
 Thumbs.db

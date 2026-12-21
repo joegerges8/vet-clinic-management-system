@@ -9,7 +9,7 @@ import { PetForm } from "../../../../pet-form";
 
 export const metadata: Metadata = { title: "Edit pet" };
 
-export default async function EditPetPage({ params }: PageProps<"/reception/owners/[id]/pets/[petId]/edit">) {
+export default async function EditPetPage({ params }: PageProps<"/customers/[id]/pets/[petId]/edit">) {
   const { id, petId } = await params;
   if (!isUuid(id) || !isUuid(petId)) notFound();
 

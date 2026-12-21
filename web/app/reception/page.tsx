@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ComingSoon } from "@/components/coming-soon";
 import { buttonVariants } from "@/components/ui/button";
 
-import { OwnerSearch } from "./owner-search";
+import { OwnerSearch } from "../customers/owner-search";
 
 export const metadata: Metadata = { title: "Reception" };
 
@@ -15,7 +15,7 @@ export default function ReceptionHome() {
       <section className="max-w-3xl space-y-3">
         <div className="flex items-center justify-between gap-4">
           <h1 className="text-2xl font-semibold">Find a customer</h1>
-          <Link href="/reception/owners/new" className={buttonVariants()}>
+          <Link href="/customers/new" className={buttonVariants()}>
             <PlusIcon /> New customer
           </Link>
         </div>

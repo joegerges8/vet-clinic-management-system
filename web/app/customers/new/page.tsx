@@ -6,8 +6,8 @@ import { OwnerForm } from "../owner-form";
 
 export const metadata: Metadata = { title: "New customer" };
 
-/** /reception/owners/new?q=… — q (from the search box) pre-fills the name or the phone. */
-export default async function NewOwnerPage({ searchParams }: PageProps<"/reception/owners/new">) {
+/** /customers/new?q=… — q (from the search box) pre-fills the name or the phone. */
+export default async function NewOwnerPage({ searchParams }: PageProps<"/customers/new">) {
   const { q } = await searchParams;
   const defaults = ownerFromSearch(typeof q === "string" ? q : undefined);
 

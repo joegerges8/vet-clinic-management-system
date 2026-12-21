@@ -10,7 +10,7 @@ export type CreateOwnerResult = { id: string } | { error: string };
 
 /** Saves a new customer. Runs as the logged-in user, so the database's role rules apply. */
 export async function createOwner(input: OwnerInput): Promise<CreateOwnerResult> {
-  await requireRole(["reception"]);
+  await requireRole(["reception", "vet"]);
 
   const parsed = ownerSchema.safeParse(input);
   if (!parsed.success) {
@@ -33,7 +33,7 @@ export async function createOwner(input: OwnerInput): Promise<CreateOwnerResult>
 
 /** Saves changes to a customer's details. Same rules as createOwner. */
 export async function updateOwner(id: string, input: OwnerInput): Promise<CreateOwnerResult> {
-  await requireRole(["reception"]);
+  await requireRole(["reception", "vet"]);
 
   const parsed = ownerSchema.safeParse(input);
   if (!parsed.success) {
@@ -53,6 +53,6 @@ export async function updateOwner(id: string, input: OwnerInput): Promise<Create
     return { error: "The changes could not be saved. Try again, or ask the administrator." };
   }
   // The profile page shows these details: drop any copy the browser kept.
-  revalidatePath(`/reception/owners/${id}`);
+  revalidatePath(`/customers/${id}`);
   return { id: data.id };
 }

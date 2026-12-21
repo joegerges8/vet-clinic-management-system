@@ -9,7 +9,7 @@ import { OwnerForm } from "../../owner-form";
 
 export const metadata: Metadata = { title: "Edit customer" };
 
-export default async function EditOwnerPage({ params }: PageProps<"/reception/owners/[id]/edit">) {
+export default async function EditOwnerPage({ params }: PageProps<"/customers/[id]/edit">) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
 

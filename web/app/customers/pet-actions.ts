@@ -36,7 +36,7 @@ export async function createPet(ownerId: string, input: PetInput): Promise<SaveP
     .single();
   if (error || !data) return saveError(error);
 
-  revalidatePath(`/reception/owners/${ownerId}`);
+  revalidatePath(`/customers/${ownerId}`);
   return { id: data.id };
 }
 
@@ -59,6 +59,6 @@ export async function updatePet(petId: string, input: PetInput): Promise<SavePet
     .maybeSingle();
   if (error || !data) return saveError(error);
 
-  revalidatePath(`/reception/owners/${data.owner_id}`);
+  revalidatePath(`/customers/${data.owner_id}`);
   return { id: data.id };
 }

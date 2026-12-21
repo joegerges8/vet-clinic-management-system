@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { ComingSoon } from "@/components/coming-soon";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,17 +10,19 @@ import { formatDate, formatMoney, formatPhone, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { petAge, todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
-import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
+import { OPEN_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
+
+import { OpenVisitDialog } from "../open-visit-dialog";
 
 export const metadata: Metadata = { title: "Customer" };
 
 /** Customer profile: details, pets and visit history. */
-export default async function OwnerPage({ params }: PageProps<"/reception/owners/[id]">) {
+export default async function OwnerPage({ params }: PageProps<"/customers/[id]">) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
-  const [{ data: owner }, { data: pets }, { data: visits }] = await Promise.all([
+  const [{ data: owner }, { data: pets }, { data: visits }, { data: vetRows }] = await Promise.all([
     supabase.from("owner_overview").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("pets")
@@ -32,13 +33,20 @@ export default async function OwnerPage({ params }: PageProps<"/reception/owners
     supabase
       .from("visits")
       .select(
-        "id, status, reason, arrived_at, pet:pets(name), vet:profiles!visits_vet_id_fkey(full_name), consultation:consultations(diagnosis), invoice_items(line_total), payments(amount)",
+        "id, pet_id, status, reason, arrived_at, pet:pets(name), vet:profiles!visits_vet_id_fkey(full_name), consultation:consultations(diagnosis), invoice_items(line_total), payments(amount)",
       )
       .eq("owner_id", id)
       .order("arrived_at", { ascending: false })
       .limit(100),
+    supabase.from("profiles").select("id, full_name").eq("role", "vet").eq("active", true).order("full_name"),
   ]);
   if (!owner) notFound();
+
+  const vets = (vetRows ?? []).map((v) => ({ id: v.id, name: v.full_name || "Vet" }));
+  // A pet with an open visit shows its status instead of the "Open visit" button.
+  const openVisitOf = new Map(
+    (visits ?? []).filter((v) => OPEN_STATUSES.includes(v.status)).map((v) => [v.pet_id, v.status]),
+  );
   const today = todayInBeirut();
 
   // Total and balance per visit, worked out the same way as the visit_balance view
@@ -65,7 +73,7 @@ export default async function OwnerPage({ params }: PageProps<"/reception/owners
       <div className="flex items-center gap-3">
         <h1 className="text-2xl font-semibold">{owner.full_name}</h1>
         {owner.is_returning ? <Badge variant="secondary">Returning</Badge> : <Badge variant="outline">New</Badge>}
-        <Link href={`/reception/owners/${id}/edit`} className={buttonVariants({ variant: "outline", className: "ml-auto" })}>
+        <Link href={`/customers/${id}/edit`} className={buttonVariants({ variant: "outline", className: "ml-auto" })}>
           <PencilIcon /> Edit details
         </Link>
       </div>
@@ -90,7 +98,7 @@ export default async function OwnerPage({ params }: PageProps<"/reception/owners
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Pets</h2>
-          <Link href={`/reception/owners/${id}/pets/new`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <Link href={`/customers/${id}/pets/new`} className={buttonVariants({ variant: "outline", size: "sm" })}>
             <PlusIcon /> Add pet
           </Link>
         </div>
@@ -118,8 +126,16 @@ export default async function OwnerPage({ params }: PageProps<"/reception/owners
                 </div>
                 {pet.allergies && <Badge variant="destructive">Allergies: {pet.allergies}</Badge>}
                 {pet.deceased_at && <Badge variant="outline">Died {formatDate(pet.deceased_at)}</Badge>}
+                {!pet.deceased_at &&
+                  (openVisitOf.has(pet.id) ? (
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[openVisitOf.get(pet.id)!]}`}>
+                      {VISIT_STATUS_LABEL[openVisitOf.get(pet.id)!]}
+                    </span>
+                  ) : (
+                    <OpenVisitDialog petId={pet.id} petName={pet.name} allergies={pet.allergies} vets={vets} />
+                  ))}
                 <Link
-                  href={`/reception/owners/${id}/pets/${pet.id}/edit`}
+                  href={`/customers/${id}/pets/${pet.id}/edit`}
                   className={buttonVariants({ variant: "ghost", size: "sm" })}
                   aria-label={`Edit ${pet.name}`}
                 >
@@ -131,7 +147,7 @@ export default async function OwnerPage({ params }: PageProps<"/reception/owners
         ) : (
           <p className="rounded-xl border border-dashed bg-white p-4 text-sm text-muted-foreground">
             No pets yet.{" "}
-            <Link href={`/reception/owners/${id}/pets/new`} className="font-medium text-primary underline underline-offset-2">
+            <Link href={`/customers/${id}/pets/new`} className="font-medium text-primary underline underline-offset-2">
               Add the first pet
             </Link>
             .
@@ -194,7 +210,6 @@ export default async function OwnerPage({ params }: PageProps<"/reception/owners
         )}
       </section>
 
-      <ComingSoon phase="Phase 2 (next step)" items={["Open a visit for a pet"]} />
     </div>
   );
 }

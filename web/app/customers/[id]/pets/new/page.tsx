@@ -9,7 +9,7 @@ import { PetForm } from "../../../pet-form";
 
 export const metadata: Metadata = { title: "Add pet" };
 
-export default async function NewPetPage({ params }: PageProps<"/reception/owners/[id]/pets/new">) {
+export default async function NewPetPage({ params }: PageProps<"/customers/[id]/pets/new">) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
 

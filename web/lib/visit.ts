@@ -2,6 +2,9 @@ import type { Database } from "@/lib/supabase/database.types";
 
 export type VisitStatus = Database["public"]["Enums"]["visit_status"];
 
+/** Statuses of a visit that is still in progress (the database allows one per pet). */
+export const OPEN_STATUSES: VisitStatus[] = ["waiting", "in_consultation", "ready_for_payment"];
+
 /** How each visit status is named on screen. */
 export const VISIT_STATUS_LABEL: Record<VisitStatus, string> = {
   waiting: "Waiting",

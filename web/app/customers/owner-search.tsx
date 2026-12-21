@@ -33,11 +33,11 @@ type SearchState =
   | { status: "error" };
 
 function ownerHref(id: string) {
-  return `/reception/owners/${id}`;
+  return `/customers/${id}`;
 }
 
 /**
- * Reception search box: finds customers by name, last name, phone or pet name
+ * Customer search box (reception home and the Customers page): finds customers by name, last name, phone or pet name
  * while typing. Up/Down choose a result, Enter opens it, Escape clears.
  * Runs as the logged-in user, so the database's role rules apply.
  */
@@ -127,7 +127,7 @@ export function OwnerSearch() {
         <p className="rounded-lg border border-dashed bg-white p-4 text-sm text-muted-foreground">
           No customer found for “{query.trim()}”. Check the spelling, or{" "}
           <Link
-            href={`/reception/owners/new?q=${encodeURIComponent(query.trim())}`}
+            href={`/customers/new?q=${encodeURIComponent(query.trim())}`}
             className="font-medium text-primary underline underline-offset-2"
           >
             create a new customer

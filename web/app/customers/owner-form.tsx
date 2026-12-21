@@ -58,7 +58,7 @@ export function OwnerForm({ defaults, ownerId }: { defaults: OwnerInput; ownerId
     );
   }
 
-  const backHref = ownerId ? `/reception/owners/${ownerId}` : "/reception";
+  const backHref = ownerId ? `/customers/${ownerId}` : "/customers";
 
   function onSubmit(values: OwnerInput) {
     startSaving(async () => {
@@ -68,7 +68,7 @@ export function OwnerForm({ defaults, ownerId }: { defaults: OwnerInput; ownerId
         return;
       }
       toast.success(`${values.first_name} ${values.last_name} saved.`);
-      router.push(`/reception/owners/${result.id}`);
+      router.push(`/customers/${result.id}`);
     });
   }
 
@@ -124,7 +124,7 @@ export function OwnerForm({ defaults, ownerId }: { defaults: OwnerInput; ownerId
               <ul className="mt-1 space-y-0.5">
                 {duplicates.map((d) => (
                   <li key={d.id}>
-                    <Link href={`/reception/owners/${d.id}`} className="underline underline-offset-2">
+                    <Link href={`/customers/${d.id}`} className="underline underline-offset-2">
                       {d.name}
                     </Link>{" "}
                     · {formatPhone(d.phone)}

@@ -33,7 +33,7 @@ export function PetForm({
 }) {
   const router = useRouter();
   const [saving, startSaving] = useTransition();
-  const profileHref = `/reception/owners/${ownerId}`;
+  const profileHref = `/customers/${ownerId}`;
 
   const {
     register,
