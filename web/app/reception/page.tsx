@@ -25,8 +25,6 @@ export default function ReceptionHome() {
       <ComingSoon
         phase="Phase 2"
         items={[
-          "Edit customers, add and edit pets",
-          "Visit history on the customer profile",
           "Open a visit with the reason",
           "Waiting board: Waiting · With the vet · Ready to pay",
         ]}

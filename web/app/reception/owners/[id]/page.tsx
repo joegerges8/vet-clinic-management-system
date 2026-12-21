@@ -1,4 +1,4 @@
-import { PawPrintIcon, PencilIcon } from "lucide-react";
+import { PawPrintIcon, PencilIcon, PlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -9,6 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatMoney, formatPhone, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
+import { petAge, todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
 import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
 
@@ -24,8 +25,9 @@ export default async function OwnerPage({ params }: PageProps<"/reception/owners
     supabase.from("owner_overview").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("pets")
-      .select("id, name, species, breed, sex, birth_date, allergies, deceased_at")
+      .select("id, name, species, breed, sex, neutered, birth_date, allergies, chronic_conditions, deceased_at")
       .eq("owner_id", id)
+      .order("deceased_at", { ascending: false, nullsFirst: true }) // living pets first
       .order("name"),
     supabase
       .from("visits")
@@ -37,6 +39,7 @@ export default async function OwnerPage({ params }: PageProps<"/reception/owners
       .limit(100),
   ]);
   if (!owner) notFound();
+  const today = todayInBeirut();
 
   // Total and balance per visit, worked out the same way as the visit_balance view
   // (sum of invoice lines minus sum of payments), but loaded with the visits in one request.
@@ -85,27 +88,54 @@ export default async function OwnerPage({ params }: PageProps<"/reception/owners
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold">Pets</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Pets</h2>
+          <Link href={`/reception/owners/${id}/pets/new`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <PlusIcon /> Add pet
+          </Link>
+        </div>
         {pets && pets.length > 0 ? (
           <ul className="divide-y rounded-xl border bg-white">
             {pets.map((pet) => (
-              <li key={pet.id} className="flex items-center gap-3 px-4 py-3">
-                <PawPrintIcon className="size-4 text-muted-foreground" />
-                <div className="flex-1">
+              <li key={pet.id} className={`flex items-center gap-3 px-4 py-3 ${pet.deceased_at ? "opacity-60" : ""}`}>
+                <PawPrintIcon className="size-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
                   <span className="font-medium">{pet.name}</span>{" "}
                   <span className="text-sm text-muted-foreground">
-                    {[pet.species, pet.breed, pet.sex !== "unknown" ? pet.sex : null, pet.birth_date ? `born ${formatDate(pet.birth_date)}` : null]
+                    {[
+                      pet.species === "cat" ? "Cat" : "Dog",
+                      pet.breed,
+                      pet.sex !== "unknown" ? pet.sex : null,
+                      pet.neutered ? "neutered" : null,
+                      pet.birth_date && !pet.deceased_at ? petAge(pet.birth_date, today) : null,
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
+                  {pet.chronic_conditions && (
+                    <p className="truncate text-xs text-muted-foreground">Chronic: {pet.chronic_conditions}</p>
+                  )}
                 </div>
                 {pet.allergies && <Badge variant="destructive">Allergies: {pet.allergies}</Badge>}
-                {pet.deceased_at && <Badge variant="outline">Deceased</Badge>}
+                {pet.deceased_at && <Badge variant="outline">Died {formatDate(pet.deceased_at)}</Badge>}
+                <Link
+                  href={`/reception/owners/${id}/pets/${pet.id}/edit`}
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
+                  aria-label={`Edit ${pet.name}`}
+                >
+                  <PencilIcon /> Edit
+                </Link>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="rounded-xl border border-dashed bg-white p-4 text-sm text-muted-foreground">No pets yet.</p>
+          <p className="rounded-xl border border-dashed bg-white p-4 text-sm text-muted-foreground">
+            No pets yet.{" "}
+            <Link href={`/reception/owners/${id}/pets/new`} className="font-medium text-primary underline underline-offset-2">
+              Add the first pet
+            </Link>
+            .
+          </p>
         )}
       </section>
 
@@ -164,7 +194,7 @@ export default async function OwnerPage({ params }: PageProps<"/reception/owners
         )}
       </section>
 
-      <ComingSoon phase="Phase 2 (next steps)" items={["Add and edit pets", "Open a visit for a pet"]} />
+      <ComingSoon phase="Phase 2 (next step)" items={["Open a visit for a pet"]} />
     </div>
   );
 }
