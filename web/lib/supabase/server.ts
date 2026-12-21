@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 
 import type { Database } from "./database.types";
@@ -10,6 +11,10 @@ import type { Database } from "./database.types";
  */
 export async function createClient() {
   const cookieStore = await cookies();
+  // Supabase reads the clock (Date.now) to check whether the session has expired.
+  // With Partial Prefetching, cookies() can resolve during a runtime prerender, where
+  // reading the clock is an error; io() moves everything after it to request time.
+  await io();
 
   return createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

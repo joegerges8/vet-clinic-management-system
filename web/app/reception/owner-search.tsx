@@ -125,7 +125,14 @@ export function OwnerSearch() {
 
       {shown.status === "done" && results.length === 0 && (
         <p className="rounded-lg border border-dashed bg-white p-4 text-sm text-muted-foreground">
-          No customer found for “{query.trim()}”. Check the spelling, or create a new customer.
+          No customer found for “{query.trim()}”. Check the spelling, or{" "}
+          <Link
+            href={`/reception/owners/new?q=${encodeURIComponent(query.trim())}`}
+            className="font-medium text-primary underline underline-offset-2"
+          >
+            create a new customer
+          </Link>
+          .
         </p>
       )}
 
