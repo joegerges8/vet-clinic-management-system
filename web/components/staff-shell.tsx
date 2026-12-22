@@ -5,6 +5,7 @@ import { requireRole, ROLE_LABEL, type Role } from "@/lib/auth";
 import { loadDoctors } from "@/lib/board";
 import { createClient } from "@/lib/supabase/server";
 
+import { AdminFrame } from "./admin-shell";
 import { CurrentDoctor } from "./current-doctor";
 import { NavLinks, type NavItem } from "./nav-links";
 
@@ -19,24 +20,18 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/vet", label: "Patients" },
     { href: "/customers", label: "Customers" },
   ],
-  admin: [
-    { href: "/reception", label: "Reception" },
-    { href: "/reception/calendar", label: "Calendar" },
-    { href: "/vet", label: "Vet" },
-    { href: "/customers", label: "Customers" },
-    { href: "/admin", label: "Admin" },
-    { href: "/admin/catalog", label: "Price list" },
-    { href: "/admin/reports", label: "Reports" },
-  ],
+  admin: [], // admins get the sidebar of the admin frame instead (components/admin-nav.tsx)
 };
 
 /**
  * Page frame for logged-in staff: top bar, menu, user name, sign out.
+ * Admins see the admin frame (sidebar) on every page instead.
  * Checks the role first; visitors without access are redirected (see requireRole).
  * Must be rendered inside <Suspense>, because it reads the login cookie.
  */
 export async function StaffShell({ allowed, children }: { allowed: Role[]; children: ReactNode }) {
   const staff = await requireRole(allowed);
+  if (staff.role === "admin") return <AdminFrame staff={staff}>{children}</AdminFrame>;
   // The vets share one login: show the clinic's doctors instead of the account's name.
   const name =
     staff.role === "vet"

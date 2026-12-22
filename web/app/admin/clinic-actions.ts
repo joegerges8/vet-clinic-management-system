@@ -30,7 +30,7 @@ export async function saveClinicSettings(input: ClinicSettingsInput): Promise<{ 
     return { error: "The clinic details could not be saved. Try again." };
   }
 
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout"); // the sidebar shows the clinic name
   revalidatePath("/print", "layout");
   return { ok: true };
 }

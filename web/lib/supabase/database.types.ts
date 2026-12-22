@@ -1035,6 +1035,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["user_role"]
       }
+      customer_report: { Args: Record<PropertyKey, never>; Returns: Json }
       has_role: { Args: { roles: string[] }; Returns: boolean }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
       search_owners: {

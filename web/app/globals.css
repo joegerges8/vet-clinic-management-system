@@ -129,3 +129,45 @@
     @apply font-sans;
   }
 }
+/*
+ * Admin pages only: the "VetCare" design (dark navy sidebar, clinic teal, grey-blue page).
+ * Set on the admin frame (components/admin-shell.tsx), so reception and vet keep the default look.
+ * Dialogs open outside the frame and keep the default look too.
+ */
+.admin-theme {
+  --background: #f4f6f9;
+  --foreground: #0f1923;
+  --card: #fff;
+  --card-foreground: #0f1923;
+  --popover: #fff;
+  --popover-foreground: #0f1923;
+  --primary: #0c7a8b;
+  --primary-foreground: #fff;
+  --secondary: #e8f4f6;
+  --secondary-foreground: #0c7a8b;
+  --muted: #eef1f5;
+  --muted-foreground: #64748b;
+  --accent: #d0edf1;
+  --accent-foreground: #0c7a8b;
+  --destructive: #dc2626;
+  --border: #0f19231a;
+  --input: #0f19231a;
+  --ring: #0c7a8b;
+  --radius: 0.5rem;
+  --sidebar: #0f1f2e;
+  --sidebar-foreground: #e2eaf2;
+  --sidebar-primary: #0c7a8b;
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: #1a2e40;
+  --sidebar-accent-foreground: #e2eaf2;
+  --sidebar-border: #ffffff12;
+  --sidebar-ring: #0c7a8b;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* Admins read larger text: every rem-based size (text, spacing) grows by 12.5% while the admin frame is shown. */
+html:has(.admin-theme) {
+  font-size: 112.5%;
+}

@@ -1,11 +1,11 @@
 import { Suspense, type ReactNode } from "react";
 
-import { ShellFallback, StaffShell } from "@/components/staff-shell";
+import { AdminShell, AdminShellFallback } from "@/components/admin-shell";
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<ShellFallback />}>
-      <StaffShell allowed={["admin"]}>{children}</StaffShell>
+    <Suspense fallback={<AdminShellFallback />}>
+      <AdminShell>{children}</AdminShell>
     </Suspense>
   );
 }

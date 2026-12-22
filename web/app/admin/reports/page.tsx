@@ -81,7 +81,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
   return (
     <div className="max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">Daily report</h1>
+        <h1 className="text-2xl font-medium tracking-[-0.02em]">Daily report</h1>
         <div className="ml-auto flex items-center gap-1">
           <Link href={`/admin/reports?day=${addDays(day, -1)}`} className={iconLink} aria-label="Previous day">
             <ChevronLeftIcon className="size-4" />
@@ -287,9 +287,9 @@ const iconLink = "inline-flex size-8 items-center justify-center rounded-lg bord
 
 function Stat({ label, value, note, warn = false }: { label: string; value: string; note?: string; warn?: boolean }) {
   return (
-    <div className={`rounded-xl border p-4 ${warn ? "border-red-200 bg-red-50" : "bg-white"}`}>
+    <div className={`rounded-xl border p-5 ${warn ? "border-red-200 bg-red-50" : "bg-card"}`}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
+      <dd className="mt-1 text-[1.375rem] leading-[1.1] font-bold tracking-[-0.02em] tabular-nums">{value}</dd>
       {note && <dd className="text-xs text-muted-foreground">{note}</dd>}
     </div>
   );
@@ -298,7 +298,7 @@ function Stat({ label, value, note, warn = false }: { label: string; value: stri
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="overflow-hidden rounded-xl border bg-white">
-      <h2 className="border-b px-4 py-2.5 font-medium">{title}</h2>
+      <h3 className="border-b px-4 py-3 font-medium tracking-[-0.01em]">{title}</h3>
       {children}
     </section>
   );

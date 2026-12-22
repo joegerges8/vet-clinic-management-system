@@ -12,15 +12,19 @@ import { todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
 import { visitReason } from "@/lib/visit";
 
+import { CustomerReports } from "./customer-reports";
 import { OwnerSearch } from "./owner-search";
 
 export const metadata: Metadata = { title: "Customers" };
 
-/** Customers: search and create, then the customers whose visit finished today. Used by reception and vets. */
+/**
+ * Customers: search and create, then the customers whose visit finished today (reception and vets),
+ * or the customer reports (admins).
+ */
 export default function CustomersPage() {
   return (
-    <div className="max-w-3xl space-y-8">
-      <section className="space-y-3">
+    <div className="space-y-8">
+      <section className="max-w-3xl space-y-3">
         <div className="flex items-center justify-between gap-4">
           <h1 className="text-2xl font-semibold">Customers</h1>
           <Link href="/customers/new" className={buttonVariants()}>
@@ -30,11 +34,17 @@ export default function CustomersPage() {
         <OwnerSearch />
       </section>
 
-      <Suspense fallback={<div className="h-24 animate-pulse rounded-xl bg-white" />}>
-        <FinishedToday />
+      <Suspense fallback={<div className="h-24 max-w-3xl animate-pulse rounded-xl bg-white" />}>
+        <BelowSearch />
       </Suspense>
     </div>
   );
+}
+
+/** Admins get the customer reports; reception and vets the list of visits finished today. */
+async function BelowSearch() {
+  const staff = await getStaff();
+  return staff?.role === "admin" ? <CustomerReports /> : <FinishedToday />;
 }
 
 /** Visits closed today (paid and left), newest first. */
@@ -49,7 +59,7 @@ async function FinishedToday() {
   const showReceipt = staff?.role === "reception" || staff?.role === "admin";
 
   return (
-    <section className="space-y-2">
+    <section className="max-w-3xl space-y-2">
       <h2 className="flex items-center gap-2 text-lg font-semibold">
         Finished today
         <span className="rounded-full bg-zinc-100 px-2 text-sm font-normal tabular-nums">{visits.length}</span>

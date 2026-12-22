@@ -26,6 +26,7 @@ export function PatientList({
   since,
   today,
   doctors,
+  canStart,
 }: {
   initial: BoardVisit[];
   initialSeen: SeenVisit[];
@@ -33,6 +34,8 @@ export function PatientList({
   since: string;
   today: string;
   doctors: Doctor[];
+  /** False for admins: they see who is waiting but cannot take a patient. */
+  canStart: boolean;
 }) {
   const { visits, live, now } = useLiveBoard(initial, "vet-patients");
   const [seen, setSeen] = useState(initialSeen);
@@ -61,7 +64,7 @@ export function PatientList({
       <Section title="Waiting" count={waiting.length} empty="Nobody is waiting.">
         {waiting.map((v) => (
           <Row key={v.id} visit={v} today={today} now={now}>
-            <StartButtons visitId={v.id} doctors={doctors} busy={busy} />
+            {canStart && <StartButtons visitId={v.id} doctors={doctors} busy={busy} />}
           </Row>
         ))}
       </Section>
@@ -143,6 +146,9 @@ function Row({
       <div className="text-right text-xs text-muted-foreground tabular-nums">
         {waiting ? "Arrived" : "Started"} {formatTime(since)}
         {now !== null && <div className="text-sm font-medium text-foreground">{minutesSince(since, now)}</div>}
+        <div className={v.doctorName ? "mt-0.5 font-medium text-teal-800" : "mt-0.5"}>
+          {v.doctorName ? `With Dr ${v.doctorName}` : "No doctor yet"}
+        </div>
       </div>
 
       {children}

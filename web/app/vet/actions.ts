@@ -77,6 +77,7 @@ async function busyMessage(supabase: Supabase, doctorId: string): Promise<string
  */
 export async function startVisit(visitId: string, doctorId: string): Promise<ActionResult> {
   const staff = await requireRole(["vet"]);
+  if (staff.role !== "vet") return { error: "Only the vets can take a patient." }; // admins may look, not take
   if (!isUuid(visitId)) return { error: "Unknown visit." };
   if (!isUuid(doctorId)) return { error: "Choose the doctor who takes this patient." };
 

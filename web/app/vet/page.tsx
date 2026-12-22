@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { ListSkeleton } from "@/components/skeletons";
+import { getStaff } from "@/lib/auth";
 import { loadBoard, loadDoctors, loadSeenToday, startOfDayInBeirut } from "@/lib/board";
 import { todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
@@ -28,6 +29,13 @@ async function Patients() {
   await io(); // the date is read below: keep it out of the prerender
   const today = todayInBeirut();
   const since = startOfDayInBeirut(today);
-  const [initial, seen, doctors] = await Promise.all([loadBoard(supabase), loadSeenToday(supabase, since), loadDoctors(supabase)]);
-  return <PatientList initial={initial} initialSeen={seen} since={since} today={today} doctors={doctors} />;
+  const [initial, seen, doctors, staff] = await Promise.all([
+    loadBoard(supabase),
+    loadSeenToday(supabase, since),
+    loadDoctors(supabase),
+    getStaff(),
+  ]);
+  // Only the vets take patients: an admin sees the list without the Start buttons.
+  const canStart = staff?.role === "vet";
+  return <PatientList initial={initial} initialSeen={seen} since={since} today={today} doctors={doctors} canStart={canStart} />;
 }

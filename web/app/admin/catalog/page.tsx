@@ -18,7 +18,7 @@ export default async function CatalogPage() {
   return (
     <div className="max-w-5xl space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold">Price list</h1>
+        <h1 className="text-2xl font-medium tracking-[-0.02em]">Price list</h1>
         <p className="text-sm text-muted-foreground">
           What the vets and reception can put on a bill. A new price applies to items billed from now on; bills already
           made keep their price.
