@@ -5,6 +5,11 @@ export type VisitStatus = Database["public"]["Enums"]["visit_status"];
 /** Statuses of a visit that is still in progress (the database allows one per pet). */
 export const OPEN_STATUSES: VisitStatus[] = ["waiting", "in_consultation", "ready_for_payment"];
 
+/** A visit's reason as shown on screen: visits imported from the old system read just "Visit". */
+export function visitReason(reason: string): string {
+  return reason === "Visit (old system)" ? "Visit" : reason;
+}
+
 /** How each visit status is named on screen. */
 export const VISIT_STATUS_LABEL: Record<VisitStatus, string> = {
   waiting: "Waiting",

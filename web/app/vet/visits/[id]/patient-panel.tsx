@@ -2,7 +2,7 @@ import { ChevronDownIcon, SyringeIcon, TriangleAlertIcon } from "lucide-react";
 
 import { formatDate } from "@/lib/format";
 import { petAge } from "@/lib/pet";
-import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL, type VisitStatus } from "@/lib/visit";
+import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL, type VisitStatus, visitReason } from "@/lib/visit";
 import { addDays, type CatalogOption } from "@/lib/vet";
 
 import { OldVaccineDialog } from "../../old-vaccine-dialog";
@@ -197,47 +197,12 @@ export function Timeline({ visits }: { visits: HistoryVisit[] }) {
                           </span>
                         )}
                       </div>
-                      <p className="truncate text-sm text-muted-foreground">{v.reason}</p>
+                      <p className="truncate text-sm text-muted-foreground">{visitReason(v.reason)}</p>
                       {c?.diagnosis && <p className="truncate text-sm">{c.diagnosis}</p>}
                     </div>
                     <ChevronDownIcon className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
                   </summary>
-                  <div className="space-y-2 border-t p-3 text-sm">
-                    {(c?.weight_kg || c?.temperature_c) && (
-                      <p className="text-muted-foreground">
-                        {[c.weight_kg && `${c.weight_kg} kg`, c.temperature_c && `${c.temperature_c} °C`].filter(Boolean).join(" · ")}
-                      </p>
-                    )}
-                    <Entry label="Diagnosis" value={c?.diagnosis} />
-                    <Entry label="Treatment" value={c?.treatment_done} />
-                    {v.vaccinations.length > 0 && (
-                      <Entry
-                        label="Vaccines"
-                        value={v.vaccinations
-                          .map((x) => x.vaccine_name + (x.next_due_date ? ` (next ${formatDate(x.next_due_date)})` : ""))
-                          .join(", ")}
-                      />
-                    )}
-                    {v.prescriptions.length > 0 && (
-                      <div>
-                        <span className="text-xs text-muted-foreground">Prescriptions</span>
-                        <ul className="list-disc pl-5">
-                          {v.prescriptions.map((p, i) => (
-                            <li key={i}>
-                              <span className="font-medium">{p.medication}</span>{" "}
-                              {[p.dose, p.frequency, p.duration, p.route].filter(Boolean).join(", ")}
-                              {p.instructions && <span className="text-muted-foreground"> — {p.instructions}</span>}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    <Entry label="Notes" value={c?.notes} />
-                    {c?.follow_up_days && <Entry label="Follow-up" value={`In ${c.follow_up_days} days`} />}
-                    {!c && v.vaccinations.length === 0 && v.prescriptions.length === 0 && (
-                      <p className="text-muted-foreground">No medical record for this visit.</p>
-                    )}
-                  </div>
+                  <VisitRecord visit={v} className="border-t p-3" />
                 </details>
               </li>
             );
@@ -245,6 +210,55 @@ export function Timeline({ visits }: { visits: HistoryVisit[] }) {
         </ol>
       )}
     </section>
+  );
+}
+
+/** The medical record of one visit: vitals, diagnosis, treatment, vaccines, prescriptions, notes. */
+export function VisitRecord({
+  visit: v,
+  className = "",
+}: {
+  visit: Pick<HistoryVisit, "consultation" | "vaccinations" | "prescriptions">;
+  className?: string;
+}) {
+  const c = v.consultation;
+  return (
+    <div className={`space-y-2 text-sm ${className}`}>
+      {(c?.weight_kg || c?.temperature_c) && (
+        <p className="text-muted-foreground">
+          {[c.weight_kg && `${c.weight_kg} kg`, c.temperature_c && `${c.temperature_c} °C`].filter(Boolean).join(" · ")}
+        </p>
+      )}
+      <Entry label="Diagnosis" value={c?.diagnosis} />
+      <Entry label="Treatment" value={c?.treatment_done} />
+      {v.vaccinations.length > 0 && (
+        <Entry
+          label="Vaccines"
+          value={v.vaccinations
+            .map((x) => x.vaccine_name + (x.next_due_date ? ` (next ${formatDate(x.next_due_date)})` : ""))
+            .join(", ")}
+        />
+      )}
+      {v.prescriptions.length > 0 && (
+        <div>
+          <span className="text-xs text-muted-foreground">Prescriptions</span>
+          <ul className="list-disc pl-5">
+            {v.prescriptions.map((p, i) => (
+              <li key={i}>
+                <span className="font-medium">{p.medication}</span>{" "}
+                {[p.dose, p.frequency, p.duration, p.route].filter(Boolean).join(", ")}
+                {p.instructions && <span className="text-muted-foreground"> — {p.instructions}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <Entry label="Notes" value={c?.notes} />
+      {c?.follow_up_days && <Entry label="Follow-up" value={`In ${c.follow_up_days} days`} />}
+      {!c && v.vaccinations.length === 0 && v.prescriptions.length === 0 && (
+        <p className="text-muted-foreground">No medical record for this visit.</p>
+      )}
+    </div>
   );
 }
 

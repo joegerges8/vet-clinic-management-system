@@ -15,12 +15,14 @@ import { isUuid } from "@/lib/owner";
 import { petAge, todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
 import type { CatalogOption } from "@/lib/vet";
-import { OPEN_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
+import { OPEN_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL, visitReason } from "@/lib/visit";
 
 import { OldVaccineDialog } from "../../vet/old-vaccine-dialog";
+import { VisitRecord } from "../../vet/visits/[id]/patient-panel";
 
 import { CancelVisitDialog } from "../cancel-visit-dialog";
 import { OpenVisitDialog } from "../open-visit-dialog";
+import { VisitSummaryRow } from "../visit-summary-row";
 
 export const metadata: Metadata = { title: "Customer" };
 
@@ -42,7 +44,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
     supabase
       .from("visits")
       .select(
-        "id, pet_id, status, reason, cancel_reason, arrived_at, pet:pets(name), doctor:doctors(name), consultation:consultations(diagnosis), invoice_items(line_total), payments(amount)",
+        "id, pet_id, status, reason, cancel_reason, arrived_at, pet:pets(name), doctor:doctors(name), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions), invoice_items(description, qty, line_total), payments(amount)",
       )
       .eq("owner_id", id)
       .order("arrived_at", { ascending: false })
@@ -263,15 +265,69 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                 {visits.map((v) => {
                   const money = balanceOf.get(v.id);
                   const owes = (money?.balance ?? 0) > 0 && v.status !== "cancelled";
+                  const canCheckout = isReception && v.status !== "waiting" && v.status !== "in_consultation" && (money?.total ?? 0) > 0;
+                  const summary = (
+                    <div className="space-y-4 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[v.status]}`}>
+                          {VISIT_STATUS_LABEL[v.status]}
+                        </span>
+                        {v.status === "cancelled" && v.cancel_reason && (
+                          <span className="text-muted-foreground">{v.cancel_reason}</span>
+                        )}
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground">Reason</span>
+                        <p className="whitespace-pre-line">{visitReason(v.reason)}</p>
+                      </div>
+                      <VisitRecord visit={v} />
+                      {v.invoice_items.length > 0 && (
+                        <div className="border-t pt-3">
+                          <span className="text-xs text-muted-foreground">Bill</span>
+                          <ul className="mt-1 space-y-0.5">
+                            {v.invoice_items.map((item, i) => (
+                              <li key={i} className="flex gap-2">
+                                <span className="min-w-0 flex-1">
+                                  {item.description}
+                                  {item.qty !== 1 && <span className="text-muted-foreground"> × {item.qty}</span>}
+                                </span>
+                                <span className="tabular-nums">{formatMoney(item.line_total)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 border-t pt-3">
+                        <dt className="text-muted-foreground">Total</dt>
+                        <dd className="text-right tabular-nums">{formatMoney(money?.total)}</dd>
+                        <dt className="text-muted-foreground">Paid</dt>
+                        <dd className="text-right tabular-nums">{formatMoney((money?.total ?? 0) - (money?.balance ?? 0))}</dd>
+                        <dt className="font-medium">Balance</dt>
+                        <dd className={`text-right font-medium tabular-nums ${owes ? "text-destructive" : ""}`}>
+                          {formatMoney(money?.balance)}
+                        </dd>
+                      </dl>
+                      {canCheckout && (
+                        <Link href={`/reception/visits/${v.id}/checkout`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                          Open the checkout
+                        </Link>
+                      )}
+                    </div>
+                  );
                   return (
-                    <TableRow key={v.id}>
+                    <VisitSummaryRow
+                      key={v.id}
+                      title={`${v.pet?.name ?? "Visit"} — ${formatDate(v.arrived_at)}`}
+                      description={`${formatTime(v.arrived_at)}${v.doctor?.name ? ` · Dr ${v.doctor.name}` : ""}`}
+                      summary={summary}
+                    >
                       <TableCell className="whitespace-nowrap">
                         {formatDate(v.arrived_at)}
                         <span className="ml-1 text-xs text-muted-foreground">{formatTime(v.arrived_at)}</span>
                       </TableCell>
                       <TableCell className="font-medium">{v.pet?.name}</TableCell>
-                      <TableCell className="max-w-48 truncate" title={v.reason}>
-                        {v.reason}
+                      <TableCell className="max-w-48 truncate" title={visitReason(v.reason)}>
+                        {visitReason(v.reason)}
                       </TableCell>
                       <TableCell className="max-w-48 truncate" title={v.consultation?.diagnosis ?? undefined}>
                         {v.consultation?.diagnosis || <span className="text-muted-foreground">—</span>}
@@ -288,7 +344,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                         )}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {isReception && v.status !== "waiting" && v.status !== "in_consultation" && (money?.total ?? 0) > 0 ? (
+                        {canCheckout ? (
                           <Link href={`/reception/visits/${v.id}/checkout`} className="text-primary hover:underline" title="Open the checkout">
                             {formatMoney(money?.total)}
                           </Link>
@@ -299,7 +355,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                       <TableCell className={`text-right tabular-nums ${owes ? "font-medium text-destructive" : ""}`}>
                         {formatMoney(money?.balance)}
                       </TableCell>
-                    </TableRow>
+                    </VisitSummaryRow>
                   );
                 })}
               </TableBody>

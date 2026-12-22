@@ -8,6 +8,7 @@ import { formatDate, formatMoney, formatPhone, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { createClient } from "@/lib/supabase/server";
 import { addDays } from "@/lib/vet";
+import { visitReason } from "@/lib/visit";
 
 import { PrintToolbar } from "./print-toolbar";
 
@@ -135,7 +136,7 @@ export default async function PrintVisitPage({ params, searchParams }: PageProps
             )}
             {doc === "summary" && (
               <Row label="Reason" small={small}>
-                {visit.reason}
+                {visitReason(visit.reason)}
               </Row>
             )}
           </dl>

@@ -12,7 +12,7 @@ import { formatDate, formatMoney, formatTime } from "@/lib/format";
 import { todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
 import { addDays } from "@/lib/vet";
-import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
+import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL, visitReason } from "@/lib/visit";
 
 export const metadata: Metadata = { title: "Daily report" };
 
@@ -214,8 +214,8 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
                       {v.owner?.first_name} {v.owner?.last_name} · {v.pet?.name}
                     </Link>
                   </td>
-                  <td className="max-w-40 truncate px-4 py-2" title={v.reason}>
-                    {v.reason}
+                  <td className="max-w-40 truncate px-4 py-2" title={visitReason(v.reason)}>
+                    {visitReason(v.reason)}
                   </td>
                   <td className="px-4 py-2">{v.doctor?.name ? `Dr ${v.doctor.name}` : "—"}</td>
                   <td className="px-4 py-2">

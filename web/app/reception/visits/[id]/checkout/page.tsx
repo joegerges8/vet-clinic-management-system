@@ -13,7 +13,7 @@ import { todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, type CatalogOption } from "@/lib/vet";
 import { cents } from "@/lib/billing";
-import { EDITABLE_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
+import { EDITABLE_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL, visitReason } from "@/lib/visit";
 
 import { PaymentPanel } from "./payment-panel";
 
@@ -133,7 +133,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
       )}
 
       <section className="grid gap-x-8 gap-y-3 rounded-xl border bg-white p-4 text-sm sm:grid-cols-2">
-        <Item label="Reason">{visit.reason}</Item>
+        <Item label="Reason">{visitReason(visit.reason)}</Item>
         <Item label="Diagnosis">{c?.diagnosis || "—"}</Item>
         <Item label="Vaccines given">
           {vaccinations && vaccinations.length > 0
