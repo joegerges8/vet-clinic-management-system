@@ -1,0 +1,260 @@
+"use client";
+
+import { PencilIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
+import { toast } from "sonner";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { CatalogItemInput, ItemType } from "@/lib/billing";
+import { formatMoney } from "@/lib/format";
+import { SELECT_CLASS } from "@/lib/utils";
+import { ITEM_TYPE_LABEL } from "@/lib/vet";
+
+import { saveCatalogItem, setCatalogItemActive } from "./actions";
+
+export type CatalogRow = {
+  id: string;
+  name: string;
+  type: ItemType;
+  price: number;
+  unit: string | null;
+  vaccine_valid_days: number | null;
+  active: boolean;
+};
+
+const TYPES: ItemType[] = ["service", "vaccine", "medication", "product"];
+/** Singular names for the type column and the form. */
+const TYPE_NAME: Record<ItemType, string> = { service: "Service", vaccine: "Vaccine", medication: "Medication", product: "Product" };
+
+/** Price list with a type filter, search, and add / edit / deactivate. */
+export function CatalogTable({ items }: { items: CatalogRow[] }) {
+  const router = useRouter();
+  const [type, setType] = useState<ItemType | "all">("all");
+  const [query, setQuery] = useState("");
+  const [showInactive, setShowInactive] = useState(false);
+  const [editing, setEditing] = useState<CatalogRow | "new" | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return items.filter(
+      (i) => (type === "all" || i.type === type) && (showInactive || i.active) && (!q || i.name.toLowerCase().includes(q)),
+    );
+  }, [items, type, query, showInactive]);
+  const inactiveCount = items.filter((i) => !i.active).length;
+
+  function toggleActive(item: CatalogRow) {
+    startTransition(async () => {
+      const result = await setCatalogItemActive(item.id, !item.active);
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(item.active ? `${item.name} deactivated.` : `${item.name} is back on the price list.`);
+      router.refresh();
+    });
+  }
+
+  const chip = (active: boolean) =>
+    "h-8 rounded-lg border px-3 text-sm " + (active ? "border-primary bg-primary text-primary-foreground" : "bg-white hover:bg-zinc-50");
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Type">
+          <button type="button" role="radio" aria-checked={type === "all"} className={chip(type === "all")} onClick={() => setType("all")}>
+            All
+          </button>
+          {TYPES.map((t) => (
+            <button key={t} type="button" role="radio" aria-checked={type === t} className={chip(type === t)} onClick={() => setType(t)}>
+              {ITEM_TYPE_LABEL[t]}
+            </button>
+          ))}
+        </div>
+        <div className="relative min-w-48 flex-1">
+          <SearchIcon className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input className="bg-white pl-8" placeholder="Search by name" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        {inactiveCount > 0 && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+            Show deactivated ({inactiveCount})
+          </label>
+        )}
+        <Button onClick={() => setEditing("new")}>
+          <PlusIcon /> Add item
+        </Button>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border bg-white">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b text-left text-xs text-muted-foreground">
+              <th className="px-4 py-2 font-medium">Name</th>
+              <th className="px-4 py-2 font-medium">Type</th>
+              <th className="px-4 py-2 text-right font-medium">Price</th>
+              <th className="px-4 py-2 font-medium">Unit</th>
+              <th className="px-4 py-2 font-medium">Valid for</th>
+              <th className="w-48" />
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {shown.map((i) => (
+              <tr key={i.id} className={i.active ? "" : "bg-zinc-50 text-muted-foreground"}>
+                <td className="px-4 py-2 font-medium">
+                  {i.name} {!i.active && <Badge variant="outline">Deactivated</Badge>}
+                </td>
+                <td className="px-4 py-2">{TYPE_NAME[i.type]}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.price)}</td>
+                <td className="px-4 py-2">{i.unit || "—"}</td>
+                <td className="px-4 py-2">{i.vaccine_valid_days ? `${i.vaccine_valid_days} days` : "—"}</td>
+                <td className="px-4 py-1.5 text-right whitespace-nowrap">
+                  <Button variant="ghost" size="sm" onClick={() => setEditing(i)} disabled={pending}>
+                    <PencilIcon /> Edit
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => toggleActive(i)} disabled={pending}>
+                    {i.active ? "Deactivate" : "Activate"}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+            {shown.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-6 text-center text-muted-foreground">
+                  No items match.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {editing !== null && (
+        <ItemDialog
+          key={editing === "new" ? "new" : editing.id}
+          item={editing === "new" ? null : editing}
+          defaultType={type === "all" ? "service" : type}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; defaultType: ItemType; onClose: () => void }) {
+  const router = useRouter();
+  const [saving, startSaving] = useTransition();
+  const [values, setValues] = useState<CatalogItemInput>({
+    name: item?.name ?? "",
+    type: item?.type ?? defaultType,
+    price: item ? item.price.toFixed(2) : "",
+    unit: item?.unit ?? "",
+    validDays: item?.vaccine_valid_days?.toString() ?? "",
+  });
+  const [error, setError] = useState<{ message: string; field?: string } | null>(null);
+
+  function set<K extends keyof CatalogItemInput>(key: K, value: CatalogItemInput[K]) {
+    setValues((v) => ({ ...v, [key]: value }));
+    setError(null);
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    startSaving(async () => {
+      const result = await saveCatalogItem(item?.id ?? null, {
+        ...values,
+        validDays: values.type === "vaccine" ? values.validDays : "",
+      });
+      if ("error" in result) {
+        setError({ message: result.error, field: result.field });
+        return;
+      }
+      toast.success(item ? `${values.name} saved.` : `${values.name} added to the price list.`);
+      onClose();
+      router.refresh();
+    });
+  }
+
+  const invalid = (field: string) => error?.field === field || undefined;
+
+  return (
+    <Dialog open onOpenChange={(next) => !next && !saving && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={submit} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>{item ? `Edit ${item.name}` : "Add to the price list"}</DialogTitle>
+            {item && <DialogDescription>A new price applies to items billed from now on.</DialogDescription>}
+          </DialogHeader>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="item-name">Name</Label>
+            <Input id="item-name" autoFocus value={values.name} aria-invalid={invalid("name")} onChange={(e) => set("name", e.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="item-type">Type</Label>
+              <select id="item-type" className={SELECT_CLASS} value={values.type} onChange={(e) => set("type", e.target.value as ItemType)}>
+                {TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {TYPE_NAME[t]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="item-price">Price (USD)</Label>
+              <Input
+                id="item-price"
+                inputMode="decimal"
+                className="text-right"
+                value={values.price}
+                aria-invalid={invalid("price")}
+                onChange={(e) => set("price", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="item-unit">Unit (optional)</Label>
+              <Input id="item-unit" placeholder="dose, tablet, box…" value={values.unit} aria-invalid={invalid("unit")} onChange={(e) => set("unit", e.target.value)} />
+            </div>
+            {values.type === "vaccine" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="item-days">Valid for (days)</Label>
+                <Input
+                  id="item-days"
+                  inputMode="numeric"
+                  placeholder="365"
+                  value={values.validDays}
+                  aria-invalid={invalid("validDays")}
+                  onChange={(e) => set("validDays", e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+          {values.type === "vaccine" && (
+            <p className="text-xs text-muted-foreground">The next due date of a dose is the date given plus these days.</p>
+          )}
+
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error.message}
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Saving…" : item ? "Save" : "Add"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

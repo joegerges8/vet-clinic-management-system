@@ -187,6 +187,34 @@ export type Database = {
         }
         Relationships: []
       }
+      clinic_settings: {
+        Row: {
+          address: string | null
+          id: boolean
+          name: string
+          phone: string | null
+          receipt_footer: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          id?: boolean
+          name?: string
+          phone?: string | null
+          receipt_footer?: string | null
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          id?: boolean
+          name?: string
+          phone?: string | null
+          receipt_footer?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       consultations: {
         Row: {
           created_at: string
@@ -194,6 +222,7 @@ export type Database = {
           follow_up_days: number | null
           id: string
           notes: string | null
+          owner_advice: string | null
           reception_message: string | null
           temperature_c: number | null
           treatment_done: string | null
@@ -209,6 +238,7 @@ export type Database = {
           follow_up_days?: number | null
           id?: string
           notes?: string | null
+          owner_advice?: string | null
           reception_message?: string | null
           temperature_c?: number | null
           treatment_done?: string | null
@@ -223,6 +253,7 @@ export type Database = {
           follow_up_days?: number | null
           id?: string
           notes?: string | null
+          owner_advice?: string | null
           reception_message?: string | null
           temperature_c?: number | null
           treatment_done?: string | null
@@ -629,6 +660,22 @@ export type Database = {
         }
         Relationships: []
       }
+      receipt_counters: {
+        Row: {
+          last_no: number
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          last_no: number
+          year: number
+        }
+        Update: {
+          last_no?: number
+          year?: number
+        }
+        Relationships: []
+      }
       reminders: {
         Row: {
           appointment_id: string | null
@@ -797,6 +844,7 @@ export type Database = {
           pet_id: string
           ready_at: string | null
           reason: string
+          receipt_no: string | null
           status: Database["public"]["Enums"]["visit_status"]
           updated_at: string
           vet_id: string | null
@@ -815,6 +863,7 @@ export type Database = {
           pet_id: string
           ready_at?: string | null
           reason: string
+          receipt_no?: string | null
           status?: Database["public"]["Enums"]["visit_status"]
           updated_at?: string
           vet_id?: string | null
@@ -832,6 +881,7 @@ export type Database = {
           pet_id?: string
           ready_at?: string | null
           reason?: string
+          receipt_no?: string | null
           status?: Database["public"]["Enums"]["visit_status"]
           updated_at?: string
           vet_id?: string | null

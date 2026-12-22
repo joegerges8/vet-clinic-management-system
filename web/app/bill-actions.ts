@@ -4,11 +4,15 @@ import { revalidatePath } from "next/cache";
 
 import { requireRole } from "@/lib/auth";
 import { addBillLine, editableVisit } from "@/lib/bill";
+import { cents, lineEditSchema, paymentSchema, type LineEditInput, type PaymentInput } from "@/lib/billing";
 import { isUuid } from "@/lib/owner";
 import { createClient } from "@/lib/supabase/server";
 import { invoiceItemSchema, type InvoiceItemInput } from "@/lib/vet";
 
 export type BillResult = { ok: true } | { error: string };
+export type CloseResult = { receiptNo: string | null } | { error: string };
+
+const TRY_AGAIN = "Try again, or ask the administrator.";
 
 /** Pages that show a visit's bill. */
 function refresh(visitId: string, ownerId: string) {
@@ -16,6 +20,8 @@ function refresh(visitId: string, ownerId: string) {
   revalidatePath(`/reception/visits/${visitId}/checkout`);
   revalidatePath("/reception");
   revalidatePath(`/customers/${ownerId}`);
+  revalidatePath(`/print/visits/${visitId}`);
+  revalidatePath("/admin/reports");
 }
 
 /**
@@ -60,4 +66,115 @@ export async function removeInvoiceItem(visitId: string, itemId: string): Promis
 
   refresh(visitId, found.visit.owner_id);
   return { ok: true };
+}
+
+/** Changes a bill line's quantity or discount (USD off the line). Same rules as addInvoiceItem. */
+export async function updateInvoiceItem(visitId: string, itemId: string, input: LineEditInput): Promise<BillResult> {
+  await requireRole(["reception", "vet"]);
+  if (!isUuid(visitId) || !isUuid(itemId)) return { error: "Unknown item." };
+  const parsed = lineEditSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const qty = cents(parsed.data.qty);
+  const discount = cents(parsed.data.discount);
+
+  const supabase = await createClient();
+  const found = await editableVisit(supabase, visitId);
+  if ("error" in found) return found;
+
+  const { data: line } = await supabase
+    .from("invoice_items")
+    .select("unit_price")
+    .eq("id", itemId)
+    .eq("visit_id", visitId)
+    .maybeSingle();
+  if (!line) return { error: "This line is no longer on the bill." };
+  if (discount > cents(qty * line.unit_price)) {
+    return { error: "The discount cannot be more than the line's amount." };
+  }
+
+  const { error } = await supabase.from("invoice_items").update({ qty, discount }).eq("id", itemId).eq("visit_id", visitId);
+  if (error) {
+    console.error("updateInvoiceItem failed", error);
+    return { error: `The line could not be changed. ${TRY_AGAIN}` };
+  }
+
+  refresh(visitId, found.visit.owner_id);
+  return { ok: true };
+}
+
+/**
+ * Takes a payment for a visit (reception). Several payments are allowed, e.g. part cash and part
+ * card, and a customer can pay off a balance after the visit is closed. The database refuses
+ * a payment larger than the balance, and payments on visits that are waiting or cancelled.
+ */
+export async function takePayment(visitId: string, input: PaymentInput): Promise<BillResult> {
+  await requireRole(["reception"]);
+  if (!isUuid(visitId)) return { error: "Unknown visit." };
+  const parsed = paymentSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+
+  const supabase = await createClient();
+  const [{ data: visit }, { data: money }] = await Promise.all([
+    supabase.from("visits").select("status, owner_id").eq("id", visitId).maybeSingle(),
+    supabase.from("visit_balance").select("balance").eq("visit_id", visitId).maybeSingle(),
+  ]);
+  if (!visit) return { error: "Unknown visit." };
+  if (visit.status === "waiting" || visit.status === "cancelled") {
+    return { error: `A payment cannot be taken on a ${visit.status} visit.` };
+  }
+  const balance = cents(money?.balance ?? 0);
+  if (parsed.data.amount > balance) {
+    return {
+      error:
+        balance > 0
+          ? `The amount is more than the balance ($${balance.toFixed(2)}). Give the change back and enter the balance.`
+          : "Nothing is left to pay on this visit.",
+    };
+  }
+
+  const { error } = await supabase.from("payments").insert({
+    visit_id: visitId,
+    amount: parsed.data.amount,
+    method: parsed.data.method,
+    reference: parsed.data.reference || null,
+  });
+  if (error) {
+    if (error.hint === "payment_over_balance") return { error: "The amount is more than the balance. Reload the page and try again." };
+    console.error("takePayment failed", error);
+    return { error: `The payment could not be saved. ${TRY_AGAIN}` };
+  }
+
+  refresh(visitId, visit.owner_id);
+  return { ok: true };
+}
+
+/**
+ * Closes a visit that is ready to pay (reception). The bill and the record are locked from then on,
+ * and the visit gets its receipt number (2027-0001...). The page warns first when the balance is not zero;
+ * a customer who owes money can still pay it later on the same visit.
+ */
+export async function closeVisit(visitId: string): Promise<CloseResult> {
+  await requireRole(["reception"]);
+  if (!isUuid(visitId)) return { error: "Unknown visit." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("visits")
+    .update({ status: "closed" })
+    .eq("id", visitId)
+    .eq("status", "ready_for_payment")
+    .select("receipt_no, owner_id")
+    .maybeSingle();
+  if (error) {
+    console.error("closeVisit failed", error);
+    return { error: `The visit could not be closed. ${TRY_AGAIN}` };
+  }
+  if (!data) {
+    const { data: now } = await supabase.from("visits").select("status").eq("id", visitId).maybeSingle();
+    if (now?.status === "closed") return { error: "This visit is already closed." };
+    return { error: "Only a visit that is ready to pay can be closed (the vet has not finished yet)." };
+  }
+
+  refresh(visitId, data.owner_id);
+  return { receiptNo: data.receipt_no };
 }

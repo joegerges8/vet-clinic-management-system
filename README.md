@@ -63,6 +63,7 @@ How the app is organised:
 | `lib/supabase/` | Supabase clients for the browser, the server and the proxy |
 | `app/login`, `app/pending` | Sign-in page; "waiting for an administrator" page for accounts without a role |
 | `app/reception`, `app/vet`, `app/admin` | One section per role; each layout checks the role (admins may open all) |
+| `app/print` | Receipts and visit summaries (80 mm and A4), without the top bar; reception, vets and admins |
 | `components/staff-shell.tsx` | Top bar with the menu for the user's role and sign out |
 
 Cache Components is on (`next.config.ts`): anything that reads the login cookie must render inside `<Suspense>`, as the section layouts do.

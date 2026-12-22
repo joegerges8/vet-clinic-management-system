@@ -4,14 +4,16 @@ import { ComingSoon } from "@/components/coming-soon";
 import { ROLE_LABEL, type Role } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
+import { ClinicForm } from "./clinic-form";
+
 export const metadata: Metadata = { title: "Admin" };
 
 export default async function AdminHome() {
   const supabase = await createClient();
-  const { data: staff, error } = await supabase
-    .from("profiles")
-    .select("id, full_name, role, active, created_at")
-    .order("created_at");
+  const [{ data: staff, error }, { data: clinic }] = await Promise.all([
+    supabase.from("profiles").select("id, full_name, role, active, created_at").order("created_at"),
+    supabase.from("clinic_settings").select("name, address, phone, receipt_footer").maybeSingle(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -45,15 +47,19 @@ export default async function AdminHome() {
         )}
       </section>
 
-      <ComingSoon
-        phase="Phase 4"
-        items={[
-          "Assign roles and disable accounts from this page",
-          "Price list (services, vaccines, medications, products)",
-          "Daily report: visits, revenue by payment method, unpaid balances",
-          "Change history (audit log)",
-        ]}
-      />
+      <section className="rounded-xl border border-zinc-200 bg-white">
+        <h2 className="border-b border-zinc-200 px-6 py-3 font-medium">Clinic details on receipts and visit summaries</h2>
+        <ClinicForm
+          initial={{
+            name: clinic?.name ?? "Vet Clinic",
+            address: clinic?.address ?? "",
+            phone: clinic?.phone ?? "",
+            receipt_footer: clinic?.receipt_footer ?? "",
+          }}
+        />
+      </section>
+
+      <ComingSoon phase="a later phase" items={["Assign roles and disable accounts from this page", "Change history (audit log)"]} />
     </div>
   );
 }

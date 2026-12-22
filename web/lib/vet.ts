@@ -36,6 +36,7 @@ export const consultationSchema = z.object({
       message: "Follow-up must be between 1 and 365 days.",
     }),
   reception_message: text(500),
+  owner_advice: text(2000),
 });
 
 export type ConsultationInput = z.input<typeof consultationSchema>;
@@ -48,6 +49,7 @@ export const emptyConsultation: ConsultationInput = {
   notes: "",
   follow_up_days: "",
   reception_message: "",
+  owner_advice: "",
 };
 
 /** Database values for a validated consultation. */
@@ -60,6 +62,7 @@ export function consultationRow(input: z.output<typeof consultationSchema>) {
     notes: input.notes || null,
     follow_up_days: input.follow_up_days ? Number(input.follow_up_days) : null,
     reception_message: input.reception_message || null,
+    owner_advice: input.owner_advice || null,
   };
 }
 
@@ -73,6 +76,7 @@ export function consultationToInput(
     notes: string | null;
     follow_up_days: number | null;
     reception_message: string | null;
+    owner_advice: string | null;
   } | null,
 ): ConsultationInput {
   if (!row) return emptyConsultation;
@@ -84,6 +88,7 @@ export function consultationToInput(
     notes: row.notes ?? "",
     follow_up_days: row.follow_up_days?.toString() ?? "",
     reception_message: row.reception_message ?? "",
+    owner_advice: row.owner_advice ?? "",
   };
 }
 

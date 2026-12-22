@@ -44,7 +44,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
   ] = await Promise.all([
       supabase
         .from("consultations")
-        .select("weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days, reception_message")
+        .select("weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days, reception_message, owner_advice")
         .eq("visit_id", id)
         .maybeSingle(),
       supabase

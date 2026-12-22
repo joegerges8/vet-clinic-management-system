@@ -184,6 +184,13 @@ export function VisitForm({
             <Field label="Message for reception (optional)" error={fieldErrors.reception_message} htmlFor="reception_message">
               <Textarea rows={3} placeholder="e.g. book the recheck with me; no charge for the follow-up" {...text("reception_message")} />
             </Field>
+            <Field label="Advice for the owner (optional, printed on the visit summary)" error={fieldErrors.owner_advice} htmlFor="owner_advice">
+              <Textarea
+                rows={4}
+                placeholder="e.g. soft food for 3 days; keep the wound dry; come back if he stops eating"
+                {...text("owner_advice")}
+              />
+            </Field>
           </TabsContent>
         </div>
       </Tabs>

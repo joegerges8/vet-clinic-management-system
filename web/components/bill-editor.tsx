@@ -1,20 +1,22 @@
 "use client";
 
-import { PlusIcon, Trash2Icon } from "lucide-react";
+import { CheckIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { addInvoiceItem, removeInvoiceItem, type BillResult } from "@/app/bill-actions";
+import { addInvoiceItem, removeInvoiceItem, updateInvoiceItem, type BillResult } from "@/app/bill-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cents } from "@/lib/billing";
 import { formatMoney } from "@/lib/format";
 import { SELECT_CLASS } from "@/lib/utils";
 import { ITEM_TYPE_LABEL, type CatalogOption } from "@/lib/vet";
 
 /**
- * A visit's bill: its lines, the total, and a form to add price-list items or remove lines.
+ * A visit's bill: its lines, the total, and a form to add price-list items, change a line's
+ * quantity or discount, or remove lines.
  * Used by the vet (Billing tab) and by reception (Bill page) until the visit is closed.
  */
 
@@ -77,8 +79,27 @@ export function BillEditor({
   const { pending, run } = useBillAction();
   const [itemId, setItemId] = useState("");
   const [qty, setQty] = useState("1");
+  // The line being changed, with what was typed.
+  const [editing, setEditing] = useState<{ id: string; qty: string; discount: string } | null>(null);
 
-  const total = items.reduce((sum, i) => sum + (i.line_total ?? 0), 0);
+  const total = cents(items.reduce((sum, i) => sum + (i.line_total ?? 0), 0));
+  const discounts = cents(items.reduce((sum, i) => sum + i.discount, 0));
+  const showDiscount = discounts > 0 || editing !== null;
+
+  function saveLine() {
+    if (!editing) return;
+    const q = Number(editing.qty.replace(",", "."));
+    const d = editing.discount.trim() === "" ? 0 : Number(editing.discount.replace(",", "."));
+    if (!(q > 0)) {
+      toast.error("Quantity must be more than 0.");
+      return;
+    }
+    if (!(d >= 0)) {
+      toast.error("The discount must be an amount, e.g. 5 or 2.50.");
+      return;
+    }
+    run(() => updateInvoiceItem(visitId, editing.id, { qty: q, discount: d }), "Line changed.", () => setEditing(null));
+  }
   const services = catalog.filter((c) => c.type === "service");
   const types = ["service", "vaccine", "medication", "product"] as const;
 
@@ -109,31 +130,93 @@ export function BillEditor({
               <th className="py-1.5 font-normal">Item</th>
               <th className="py-1.5 text-right font-normal">Qty</th>
               <th className="py-1.5 text-right font-normal">Price</th>
+              {showDiscount && <th className="py-1.5 text-right font-normal">Discount</th>}
               <th className="py-1.5 text-right font-normal">Total</th>
-              {!readOnly && <th className="w-8" />}
+              {!readOnly && <th className="w-16" />}
             </tr>
           </thead>
           <tbody className="divide-y">
-            {items.map((i) => (
-              <tr key={i.id}>
-                <td className="py-1.5 pr-2">
-                  {i.description}
-                  {i.discount > 0 && <span className="ml-1 text-xs text-muted-foreground">(−{formatMoney(i.discount)})</span>}
-                </td>
-                <td className="py-1.5 text-right tabular-nums">{i.qty}</td>
-                <td className="py-1.5 text-right tabular-nums">{formatMoney(i.unit_price)}</td>
-                <td className="py-1.5 text-right tabular-nums">{formatMoney(i.line_total)}</td>
-                {!readOnly && (
-                  <td className="text-right">
-                    <RemoveButton label={`Remove ${i.description}`} disabled={pending} onClick={() => run(() => removeInvoiceItem(visitId, i.id))} />
+            {items.map((i) =>
+              editing?.id === i.id ? (
+                <tr key={i.id} className="bg-zinc-50">
+                  <td className="py-1.5 pr-2">{i.description}</td>
+                  <td className="py-1 text-right">
+                    <Input
+                      aria-label="Quantity"
+                      inputMode="decimal"
+                      className="ml-auto h-7 w-16 bg-white text-right"
+                      value={editing.qty}
+                      onChange={(e) => setEditing({ ...editing, qty: e.target.value })}
+                      onKeyDown={(e) => e.key === "Enter" && saveLine()}
+                      autoFocus
+                    />
                   </td>
-                )}
-              </tr>
-            ))}
+                  <td className="py-1.5 text-right tabular-nums">{formatMoney(i.unit_price)}</td>
+                  <td className="py-1 text-right">
+                    <Input
+                      aria-label="Discount in USD"
+                      inputMode="decimal"
+                      placeholder="0"
+                      className="ml-auto h-7 w-20 bg-white text-right"
+                      value={editing.discount}
+                      onChange={(e) => setEditing({ ...editing, discount: e.target.value })}
+                      onKeyDown={(e) => e.key === "Enter" && saveLine()}
+                    />
+                  </td>
+                  <td className="py-1.5 text-right text-muted-foreground tabular-nums">
+                    {formatMoney(
+                      cents(Number(editing.qty.replace(",", ".")) * i.unit_price - Number(editing.discount.replace(",", ".") || 0)) || 0,
+                    )}
+                  </td>
+                  <td className="text-right whitespace-nowrap">
+                    <Button variant="ghost" size="icon-sm" aria-label="Save the line" title="Save" onClick={saveLine} disabled={pending}>
+                      <CheckIcon />
+                    </Button>
+                    <Button variant="ghost" size="icon-sm" aria-label="Cancel" title="Cancel" onClick={() => setEditing(null)} disabled={pending}>
+                      <XIcon />
+                    </Button>
+                  </td>
+                </tr>
+              ) : (
+                <tr key={i.id}>
+                  <td className="py-1.5 pr-2">{i.description}</td>
+                  <td className="py-1.5 text-right tabular-nums">{i.qty}</td>
+                  <td className="py-1.5 text-right tabular-nums">{formatMoney(i.unit_price)}</td>
+                  {showDiscount && (
+                    <td className="py-1.5 text-right tabular-nums">{i.discount > 0 ? `−${formatMoney(i.discount)}` : ""}</td>
+                  )}
+                  <td className="py-1.5 text-right tabular-nums">{formatMoney(i.line_total)}</td>
+                  {!readOnly && (
+                    <td className="text-right whitespace-nowrap">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Change quantity or discount of ${i.description}`}
+                        title="Quantity or discount"
+                        disabled={pending}
+                        onClick={() => setEditing({ id: i.id, qty: String(i.qty), discount: i.discount > 0 ? String(i.discount) : "" })}
+                      >
+                        <PencilIcon />
+                      </Button>
+                      <RemoveButton label={`Remove ${i.description}`} disabled={pending} onClick={() => run(() => removeInvoiceItem(visitId, i.id))} />
+                    </td>
+                  )}
+                </tr>
+              ),
+            )}
           </tbody>
           <tfoot>
-            <tr className="border-t font-semibold">
-              <td className="py-2" colSpan={3}>
+            {discounts > 0 && (
+              <tr className="border-t text-muted-foreground">
+                <td className="pt-2" colSpan={showDiscount ? 4 : 3}>
+                  Discounts
+                </td>
+                <td className="pt-2 text-right tabular-nums">−{formatMoney(discounts)}</td>
+                {!readOnly && <td />}
+              </tr>
+            )}
+            <tr className={discounts > 0 ? "font-semibold" : "border-t font-semibold"}>
+              <td className="py-2" colSpan={showDiscount ? 4 : 3}>
                 Total
               </td>
               <td className="py-2 text-right tabular-nums">{formatMoney(total)}</td>

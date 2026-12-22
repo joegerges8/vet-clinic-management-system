@@ -50,6 +50,8 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
 
   // Vets (and admins) record old vaccines from paper records and open the visit form.
   const isVet = staff?.role === "vet" || staff?.role === "admin";
+  // Reception (and admins) open a visit's checkout from the history: pay an old balance, reprint.
+  const isReception = staff?.role === "reception" || staff?.role === "admin";
   const vaccines: CatalogOption[] = (vaccineRows ?? []).map((v) => ({
     id: v.id,
     name: v.name,
@@ -228,7 +230,15 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{formatMoney(money?.total)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {isReception && v.status !== "waiting" && v.status !== "in_consultation" && (money?.total ?? 0) > 0 ? (
+                          <Link href={`/reception/visits/${v.id}/checkout`} className="text-primary hover:underline" title="Open the checkout">
+                            {formatMoney(money?.total)}
+                          </Link>
+                        ) : (
+                          formatMoney(money?.total)
+                        )}
+                      </TableCell>
                       <TableCell className={`text-right tabular-nums ${owes ? "font-medium text-destructive" : ""}`}>
                         {formatMoney(money?.balance)}
                       </TableCell>

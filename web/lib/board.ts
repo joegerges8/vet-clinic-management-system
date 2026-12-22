@@ -22,6 +22,8 @@ export type BoardVisit = {
   /** The doctor treating the patient (set when a doctor takes the patient). */
   doctorId: string | null;
   doctorName: string | null;
+  /** What is left to pay (bill minus payments); shown on "Ready to pay" cards. */
+  balance: number;
 };
 
 /**
@@ -32,7 +34,7 @@ export async function loadBoard(supabase: SupabaseClient<Database>): Promise<Boa
   const { data, error } = await supabase
     .from("visits")
     .select(
-      "id, status, reason, arrived_at, consultation_started_at, ready_at, pet_id, owner_id, doctor_id, pet:pets(name, species, allergies, birth_date), owner:owners(first_name, last_name, phone), doctor:doctors(name)",
+      "id, status, reason, arrived_at, consultation_started_at, ready_at, pet_id, owner_id, doctor_id, pet:pets(name, species, allergies, birth_date), owner:owners(first_name, last_name, phone), doctor:doctors(name), invoice_items(line_total), payments(amount)",
     )
     .in("status", OPEN_STATUSES)
     .order("arrived_at");
@@ -55,6 +57,10 @@ export async function loadBoard(supabase: SupabaseClient<Database>): Promise<Boa
     birthDate: v.pet?.birth_date ?? null,
     doctorId: v.doctor_id,
     doctorName: v.doctor?.name ?? null,
+    balance:
+      Math.round(
+        (v.invoice_items.reduce((sum, i) => sum + (i.line_total ?? 0), 0) - v.payments.reduce((sum, p) => sum + p.amount, 0)) * 100,
+      ) / 100,
   }));
 }
 

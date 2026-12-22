@@ -10,26 +10,36 @@ import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, type CatalogOption } from "@/lib/vet";
+import { cents } from "@/lib/billing";
 import { EDITABLE_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
 
-export const metadata: Metadata = { title: "Bill" };
+import { PaymentPanel } from "./payment-panel";
+
+export const metadata: Metadata = { title: "Checkout" };
 
 /**
- * Reception's bill for a visit: what the vet did, the vet's message, and the bill, which
- * reception can still change (add from the price list, remove lines) until the visit is closed.
- * Payments and printing come in Phase 4.
+ * Checkout: what the vet did, the vet's message, and the bill, which reception can still change
+ * (add from the price list, quantity, discount, remove lines) until the visit is closed;
+ * then payments, printing and closing the visit.
  */
 export default async function CheckoutPage({ params }: PageProps<"/reception/visits/[id]/checkout">) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
-  const [{ data: visit }, { data: items }, { data: vaccinations }, { data: prescriptions }, { data: catalogRows }] =
+  const [
+    { data: visit },
+    { data: items },
+    { data: vaccinations },
+    { data: prescriptions },
+    { data: catalogRows },
+    { data: payments },
+  ] =
     await Promise.all([
       supabase
         .from("visits")
         .select(
-          "id, status, reason, arrived_at, ready_at, owner_id, doctor:doctors(name), pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis, follow_up_days, reception_message)",
+          "id, status, reason, arrived_at, ready_at, receipt_no, owner_id, doctor:doctors(name), pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis, follow_up_days, reception_message)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -41,6 +51,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
       supabase.from("vaccinations").select("vaccine_name, next_due_date").eq("visit_id", id).order("created_at"),
       supabase.from("prescriptions").select("medication, dose, frequency, duration").eq("visit_id", id).order("created_at"),
       supabase.from("catalog_items").select("id, name, type, price, unit, vaccine_valid_days").eq("active", true).order("name"),
+      supabase.from("payments").select("id, amount, method, reference, paid_at").eq("visit_id", id).order("paid_at"),
     ]);
   if (!visit || !visit.pet || !visit.owner) notFound();
 
@@ -55,6 +66,9 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
   }));
   const c = visit.consultation;
   const editable = EDITABLE_STATUSES.includes(visit.status);
+  // Same sums as the visit_balance view, from the rows already loaded.
+  const total = cents((items ?? []).reduce((sum, i) => sum + (i.line_total ?? 0), 0));
+  const paid = cents((payments ?? []).reduce((sum, p) => sum + p.amount, 0));
 
   return (
     <div className="max-w-4xl space-y-5">
@@ -63,7 +77,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
           <ChevronLeftIcon className="size-4" /> Waiting board
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold">Bill: {visit.pet.name}</h1>
+          <h1 className="text-2xl font-semibold">Checkout: {visit.pet.name}</h1>
           <Link href={`/customers/${visit.owner_id}`} className="text-muted-foreground hover:underline">
             {visit.owner.first_name} {visit.owner.last_name}
           </Link>
@@ -123,12 +137,29 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
             items={items ?? []}
             catalog={catalog}
             emptyText="The vet did not bill anything. Add items from the price list."
-            note="Items added here, e.g. food bought at the counter, go on the same bill."
+            note="Items added here, e.g. food bought at the counter, go on the same bill. The pencil changes a line's quantity or discount."
           />
         </div>
       </section>
 
-      <ComingSoon phase="Phase 4" items={["Discounts, payments and balance", "Print the receipt and the visit summary", "Close the visit"]} />
+      {visit.status !== "cancelled" && (
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold">Payment</h2>
+          <div className="rounded-xl border bg-white p-4">
+            <PaymentPanel
+              visitId={visit.id}
+              status={visit.status}
+              total={total}
+              paid={paid}
+              balance={cents(total - paid)}
+              payments={payments ?? []}
+              receiptNo={visit.receipt_no}
+            />
+          </div>
+        </section>
+      )}
+
+      <ComingSoon phase="Phase 5" items={["Book the next appointment, with the suggested date"]} />
     </div>
   );
 }
