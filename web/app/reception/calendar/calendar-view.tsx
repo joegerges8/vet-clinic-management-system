@@ -25,7 +25,9 @@ import type { Doctor } from "@/lib/board";
 import { addDays } from "@/lib/vet";
 
 /** Height of a 15-minute slot in the day view, in pixels. */
-const SLOT_PX = 22;
+const SLOT_PX = 26;
+/** Shortest card in the day view, in minutes: tall enough for time and pet, owner, and reason. */
+const MIN_CARD_MINUTES = 30;
 
 export function CalendarView({
   view,
@@ -194,7 +196,7 @@ function place(list: CalendarAppointment[], startMin: number): Placed[] {
   const items = list
     .map((a) => {
       const s = beirutParts(a.scheduledAt).minutes;
-      return { a, s, e: Math.max(s + 10, s + a.durationMin) };
+      return { a, s, e: s + Math.max(MIN_CARD_MINUTES, a.durationMin) };
     })
     .sort((x, y) => x.s - y.s || y.e - x.e);
   const placed: Placed[] = [];
@@ -303,8 +305,8 @@ function DayGrid({
                 >
                   <span className="font-semibold tabular-nums">{beirutParts(a.scheduledAt).time}</span> <span className="font-medium">{a.petName}</span>
                   {a.doctorName && <span className="opacity-80"> · Dr {a.doctorName}</span>}
-                  {h > SLOT_PX && <span className="block truncate opacity-80">{a.ownerName}</span>}
-                  {h > SLOT_PX * 2 && <span className="block truncate opacity-80">{a.reason}</span>}
+                  <span className="block truncate opacity-80">{a.ownerName}</span>
+                  <span className="block truncate font-medium">{a.reason}</span>
                 </button>
               ))}
 
