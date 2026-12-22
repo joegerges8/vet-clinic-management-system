@@ -1,10 +1,11 @@
-import { ChevronLeftIcon, MessageSquareIcon } from "lucide-react";
+import { CalendarPlusIcon, ChevronLeftIcon, MessageSquareIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BillEditor } from "@/components/bill-editor";
-import { ComingSoon } from "@/components/coming-soon";
+import { buttonVariants } from "@/components/ui/button";
+import { ACTIVE_APPOINTMENT, APPOINTMENT_STATUS_LABEL, beirutParts, calendarHref, formatLongDay } from "@/lib/appointments";
 import { formatDate, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
@@ -39,7 +40,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
       supabase
         .from("visits")
         .select(
-          "id, status, reason, arrived_at, ready_at, receipt_no, owner_id, doctor:doctors(name), pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis, follow_up_days, reception_message)",
+          "id, status, reason, arrived_at, ready_at, receipt_no, owner_id, pet_id, doctor_id, doctor:doctors(name), pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis, follow_up_days, reception_message)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -56,6 +57,34 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
   if (!visit || !visit.pet || !visit.owner) notFound();
 
   const today = todayInBeirut();
+
+  // Next appointment: already booked, or suggested from the vet's follow-up and the vaccines' next due dates.
+  const { data: upcoming } = await supabase
+    .from("appointments")
+    .select("id, scheduled_at, reason, status, doctor:doctors(name)")
+    .eq("pet_id", visit.pet_id)
+    .in("status", ACTIVE_APPOINTMENT)
+    .gte("scheduled_at", new Date().toISOString())
+    .order("scheduled_at")
+    .limit(3);
+  const suggestions: { label: string; href: string }[] = [];
+  const followUpDays = visit.consultation?.follow_up_days;
+  if (followUpDays) {
+    const day = addDays(today, followUpDays);
+    suggestions.push({
+      label: `Follow-up ${formatDate(day)}${visit.doctor?.name ? ` with Dr ${visit.doctor.name}` : ""}`,
+      href: calendarHref({ date: day, bookPet: visit.pet_id, reason: "Follow-up", doctor: visit.doctor_id ?? undefined }),
+    });
+  }
+  const nextVaccine = (vaccinations ?? [])
+    .filter((v) => v.next_due_date && v.next_due_date > today)
+    .sort((a, b) => (a.next_due_date! < b.next_due_date! ? -1 : 1))[0];
+  if (nextVaccine?.next_due_date) {
+    suggestions.push({
+      label: `${nextVaccine.vaccine_name} due ${formatDate(nextVaccine.next_due_date)}`,
+      href: calendarHref({ date: nextVaccine.next_due_date, bookPet: visit.pet_id, reason: `Vaccine: ${nextVaccine.vaccine_name}` }),
+    });
+  }
   const catalog: CatalogOption[] = (catalogRows ?? []).map((c) => ({
     id: c.id,
     name: c.name,
@@ -159,7 +188,39 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
         </section>
       )}
 
-      <ComingSoon phase="Phase 5" items={["Book the next appointment, with the suggested date"]} />
+      {visit.status !== "cancelled" && (
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold">Next appointment</h2>
+          <div className="space-y-3 rounded-xl border bg-white p-4 text-sm">
+            {upcoming && upcoming.length > 0 && (
+              <ul className="space-y-1">
+                {upcoming.map((a) => (
+                  <li key={a.id}>
+                    <Link
+                      href={calendarHref({ date: beirutParts(a.scheduled_at).date, open: a.id })}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {formatLongDay(beirutParts(a.scheduled_at).date)}, {beirutParts(a.scheduled_at).time}
+                    </Link>{" "}
+                    · {a.reason} · {a.doctor?.name ? `Dr ${a.doctor.name}` : "any doctor"}{" "}
+                    <span className="text-muted-foreground">({APPOINTMENT_STATUS_LABEL[a.status].toLowerCase()})</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {suggestions.map((s) => (
+                <Link key={s.href} href={s.href} className={buttonVariants()}>
+                  <CalendarPlusIcon /> Book: {s.label}
+                </Link>
+              ))}
+              <Link href={calendarHref({ bookPet: visit.pet_id })} className={buttonVariants({ variant: "outline" })}>
+                <CalendarPlusIcon /> {suggestions.length ? "Another date" : "Book an appointment"}
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

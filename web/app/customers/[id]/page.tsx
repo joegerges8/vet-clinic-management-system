@@ -1,4 +1,4 @@
-import { PawPrintIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { CalendarPlusIcon, PawPrintIcon, PencilIcon, PlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,7 +6,9 @@ import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ACTIVE_APPOINTMENT, APPOINTMENT_STATUS_CLASS, APPOINTMENT_STATUS_LABEL, beirutParts, calendarHref, formatLongDay } from "@/lib/appointments";
 import { getStaff } from "@/lib/auth";
+import { startOfDayInBeirut } from "@/lib/board";
 import { formatDate, formatMoney, formatPhone, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { petAge, todayInBeirut } from "@/lib/pet";
@@ -27,7 +29,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
-  const [{ data: owner }, { data: pets }, { data: visits }, staff, { data: vaccineRows }] = await Promise.all([
+  const [{ data: owner }, { data: pets }, { data: visits }, staff, { data: vaccineRows }, { data: appointments }] = await Promise.all([
     supabase.from("owner_overview").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("pets")
@@ -45,6 +47,15 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
       .limit(100),
     getStaff(),
     supabase.from("catalog_items").select("id, name, price, unit, vaccine_valid_days").eq("type", "vaccine").eq("active", true).order("name"),
+    // Upcoming appointments, from the start of today.
+    supabase
+      .from("appointments")
+      .select("id, scheduled_at, reason, status, pet:pets(name), doctor:doctors(name)")
+      .eq("owner_id", id)
+      .in("status", ACTIVE_APPOINTMENT)
+      .gte("scheduled_at", startOfDayInBeirut(todayInBeirut()))
+      .order("scheduled_at")
+      .limit(20),
   ]);
   if (!owner) notFound();
 
@@ -163,6 +174,11 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                   ) : (
                     <OpenVisitDialog petId={pet.id} petName={pet.name} allergies={pet.allergies} />
                   ))}
+                {isReception && !pet.deceased_at && (
+                  <Link href={calendarHref({ bookPet: pet.id })} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                    <CalendarPlusIcon /> Book
+                  </Link>
+                )}
                 {isVet && <OldVaccineDialog petId={pet.id} vaccines={vaccines} today={today} />}
                 <Link
                   href={`/customers/${id}/pets/${pet.id}/edit`}
@@ -184,6 +200,45 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
           </p>
         )}
       </section>
+
+      {appointments && appointments.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold">Upcoming appointments</h2>
+          <ul className="divide-y rounded-xl border bg-white">
+            {appointments.map((a) => {
+              const when = beirutParts(a.scheduled_at);
+              const inner = (
+                <>
+                  <span className="w-56 font-medium">
+                    {formatLongDay(when.date)}, {when.time}
+                  </span>
+                  <span className="font-medium">{a.pet?.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground">{a.reason}</span>
+                  <span>{a.doctor?.name ? `Dr ${a.doctor.name}` : "Any doctor"}</span>
+                  <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${APPOINTMENT_STATUS_CLASS[a.status]}`}>
+                    {APPOINTMENT_STATUS_LABEL[a.status]}
+                  </span>
+                </>
+              );
+              return (
+                <li key={a.id}>
+                  {isReception ? (
+                    <Link
+                      href={calendarHref({ date: when.date, open: a.id })}
+                      className="flex items-center gap-3 px-4 py-2 text-sm hover:bg-zinc-50"
+                      title="Open in the calendar: reschedule, cancel, check in"
+                    >
+                      {inner}
+                    </Link>
+                  ) : (
+                    <div className="flex items-center gap-3 px-4 py-2 text-sm">{inner}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Visit history</h2>

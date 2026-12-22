@@ -12,6 +12,7 @@ import { NavLinks, type NavItem } from "./nav-links";
 const NAV: Record<Role, NavItem[]> = {
   reception: [
     { href: "/reception", label: "Reception" },
+    { href: "/reception/calendar", label: "Calendar" },
     { href: "/customers", label: "Customers" },
   ],
   vet: [
@@ -20,6 +21,7 @@ const NAV: Record<Role, NavItem[]> = {
   ],
   admin: [
     { href: "/reception", label: "Reception" },
+    { href: "/reception/calendar", label: "Calendar" },
     { href: "/vet", label: "Vet" },
     { href: "/customers", label: "Customers" },
     { href: "/admin", label: "Admin" },

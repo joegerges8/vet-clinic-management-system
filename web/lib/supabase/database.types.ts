@@ -18,6 +18,7 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string | null
+          doctor_id: string | null
           duration_min: number
           ends_at: string
           id: string
@@ -34,6 +35,7 @@ export type Database = {
         Insert: {
           created_at?: string
           created_by?: string | null
+          doctor_id?: string | null
           duration_min?: number
           ends_at: string
           id?: string
@@ -49,6 +51,7 @@ export type Database = {
         Update: {
           created_at?: string
           created_by?: string | null
+          doctor_id?: string | null
           duration_min?: number
           ends_at?: string
           id?: string
@@ -62,6 +65,13 @@ export type Database = {
           vet_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "appointments_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "doctors"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "appointments_created_by_fkey"
             columns: ["created_by"]
