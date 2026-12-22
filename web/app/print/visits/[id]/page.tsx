@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -28,6 +29,7 @@ export default async function PrintVisitPage({ params, searchParams }: PageProps
   const autoPrint = query.print === "1";
 
   const supabase = await createClient();
+  await io(); // the date is read below: keep it out of the prerender
   const [{ data: visit }, { data: clinic }, { data: items }, { data: payments }, { data: vaccinations }, { data: prescriptions }] =
     await Promise.all([
       supabase

@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import { ChevronLeftIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -23,6 +24,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
+  await io(); // the date is read below: keep it out of the prerender
   const { data: visit } = await supabase
     .from("visits")
     .select(

@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import { CalendarPlusIcon, ChevronLeftIcon, MessageSquareIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -28,6 +29,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
+  await io(); // the date is read below: keep it out of the prerender
   const [
     { data: visit },
     { data: items },

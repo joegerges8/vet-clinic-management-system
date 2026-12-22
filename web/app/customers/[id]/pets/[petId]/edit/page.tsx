@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -14,6 +15,7 @@ export default async function EditPetPage({ params }: PageProps<"/customers/[id]
   if (!isUuid(id) || !isUuid(petId)) notFound();
 
   const supabase = await createClient();
+  await io(); // the date is read below: keep it out of the prerender
   const { data: pet } = await supabase
     .from("pets")
     .select(

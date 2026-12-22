@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -21,6 +22,7 @@ export const metadata: Metadata = { title: "Daily report" };
  */
 export default async function ReportsPage({ searchParams }: PageProps<"/admin/reports">) {
   const query = await searchParams;
+  await io(); // the date is read below: keep it out of the prerender
   const today = todayInBeirut();
   const day = typeof query.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(query.day) && query.day <= today ? query.day : today;
   const from = startOfDayInBeirut(day);

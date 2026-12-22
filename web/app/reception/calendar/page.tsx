@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import type { Metadata } from "next";
 
 import { APPOINTMENT_SELECT, toCalendarAppointment, weekStart } from "@/lib/appointments";
@@ -19,6 +20,7 @@ export const metadata: Metadata = { title: "Calendar" };
 export default async function CalendarPage({ searchParams }: PageProps<"/reception/calendar">) {
   const q = await searchParams;
   const param = (name: string) => (typeof q[name] === "string" ? (q[name] as string) : "");
+  await io(); // the date is read below: keep it out of the prerender
   const today = todayInBeirut();
   const date = /^\d{4}-\d{2}-\d{2}$/.test(param("date")) ? param("date") : today;
   const view = param("view") === "week" ? "week" : "day";

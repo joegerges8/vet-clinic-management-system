@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
@@ -24,6 +25,7 @@ export default function VetHome() {
 /** Loads the open visits, today's finished ones and the doctors on the server, then hands them to the live list. */
 async function Patients() {
   const supabase = await createClient();
+  await io(); // the date is read below: keep it out of the prerender
   const today = todayInBeirut();
   const since = startOfDayInBeirut(today);
   const [initial, seen, doctors] = await Promise.all([loadBoard(supabase), loadSeenToday(supabase, since), loadDoctors(supabase)]);

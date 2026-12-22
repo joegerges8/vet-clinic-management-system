@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import { PlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -45,6 +46,7 @@ export default function ReceptionHome() {
 /** Today's appointments (cancelled ones left out), with Check in. */
 async function Appointments() {
   const supabase = await createClient();
+  await io(); // the date is read below: keep it out of the prerender
   const today = todayInBeirut();
   const [doctors, { data }] = await Promise.all([
     loadDoctors(supabase),
