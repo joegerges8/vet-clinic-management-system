@@ -91,8 +91,8 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border bg-white">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto rounded-xl border bg-white">
+        <table className="w-full text-sm whitespace-nowrap">
           <thead>
             <tr className="border-b text-left text-xs text-muted-foreground">
               <th className="px-4 py-2 font-medium">Name</th>

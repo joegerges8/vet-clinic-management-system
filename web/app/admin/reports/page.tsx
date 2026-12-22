@@ -124,7 +124,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
           {byMethod.length === 0 ? (
             <Empty>No payments on this day.</Empty>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-sm whitespace-nowrap">
               <tbody className="divide-y">
                 {byMethod.map((r) => (
                   <tr key={r.method}>
@@ -150,7 +150,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
           {(payments ?? []).length === 0 ? (
             <Empty>No payments on this day.</Empty>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-sm whitespace-nowrap">
               <thead>
                 <tr className="border-b text-left text-xs text-muted-foreground">
                   <th className="px-4 py-2 font-medium">Time</th>
@@ -191,7 +191,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
         {dayVisits.length === 0 ? (
           <Empty>No visits on this day.</Empty>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full text-sm whitespace-nowrap">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
                 <th className="px-4 py-2 font-medium">Arrived</th>
@@ -240,7 +240,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
         {(owingVisits ?? []).length === 0 ? (
           <Empty>Nobody owes money.</Empty>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full text-sm whitespace-nowrap">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
                 <th className="px-4 py-2 font-medium">Visit date</th>
@@ -297,7 +297,7 @@ function Stat({ label, value, note, warn = false }: { label: string; value: stri
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-xl border bg-white">
+    <section className="overflow-x-auto rounded-xl border bg-white">
       <h3 className="border-b px-4 py-3 font-medium tracking-[-0.01em]">{title}</h3>
       {children}
     </section>

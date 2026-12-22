@@ -51,7 +51,7 @@ export function PerformanceChart({ data }: { data: Point[] }) {
 
   return (
     <div>
-      <div className="absolute top-5 right-5 flex overflow-hidden rounded-lg border border-border" role="radiogroup" aria-label="Show">
+      <div className="mb-3 flex w-fit overflow-hidden rounded-lg border border-border sm:absolute sm:top-5 sm:right-5 sm:mb-0" role="radiogroup" aria-label="Show">
         {(["visits", "revenue"] as const).map((m) => (
           <button
             key={m}
@@ -255,8 +255,9 @@ export function StackedBars({
         </div>
       </div>
       <div className="mt-2 ml-12 flex gap-[6%] px-[2%] text-[0.6875rem] text-muted-foreground">
-        {data.map((d) => (
-          <span key={d.label} className="flex-1 text-center">
+        {data.map((d, i) => (
+          // With many columns, every other label is left out on phones so they do not overlap.
+          <span key={d.label} className={`flex-1 text-center ${data.length > 8 && i % 2 ? "max-sm:invisible" : ""}`}>
             {d.label}
           </span>
         ))}

@@ -56,7 +56,7 @@ export async function CustomerReports() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Customers"
           value={n(t.customers)}
@@ -207,7 +207,8 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
 function CustomerTable({ rows, visitsLabel, empty }: { rows: CustomerRow[]; visitsLabel: string; empty: string }) {
   if (rows.length === 0) return <p className="py-6 text-center text-xs text-muted-foreground">{empty}</p>;
   return (
-    <table className="-mx-5 -mb-5 w-[calc(100%+2.5rem)] text-[0.8125rem]">
+    <div className="-mx-5 -mb-5 overflow-x-auto">
+    <table className="w-full min-w-[26rem] text-[0.8125rem]">
       <thead className="border-y border-border bg-muted/50 text-left text-[0.6875rem] tracking-wide text-muted-foreground uppercase">
         <tr>
           <th className="px-5 py-2 font-medium">Customer</th>
@@ -234,5 +235,6 @@ function CustomerTable({ rows, visitsLabel, empty }: { rows: CustomerRow[]; visi
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
