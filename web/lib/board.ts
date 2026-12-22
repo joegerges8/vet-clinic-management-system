@@ -113,6 +113,49 @@ export async function loadSeenToday(supabase: SupabaseClient<Database>, sinceIso
   }));
 }
 
+/** A visit closed today: the customer paid and left. */
+export type FinishedVisit = {
+  id: string;
+  closedAt: string;
+  reason: string;
+  receiptNo: string | null;
+  ownerId: string;
+  ownerName: string;
+  phone: string;
+  petName: string;
+  species: string;
+  doctorName: string | null;
+  /** What the customer paid for this visit. */
+  paid: number;
+};
+
+/** Visits closed since `sinceIso` (midnight in Beirut), newest first. */
+export async function loadFinishedToday(supabase: SupabaseClient<Database>, sinceIso: string): Promise<FinishedVisit[]> {
+  const { data, error } = await supabase
+    .from("visits")
+    .select(
+      "id, closed_at, reason, receipt_no, owner_id, pet:pets(name, species), owner:owners(first_name, last_name, phone), doctor:doctors(name), payments(amount)",
+    )
+    .eq("status", "closed")
+    .gte("closed_at", sinceIso)
+    .order("closed_at", { ascending: false });
+  if (error) throw error;
+
+  return (data ?? []).map((v) => ({
+    id: v.id,
+    closedAt: v.closed_at ?? "",
+    reason: v.reason,
+    receiptNo: v.receipt_no,
+    ownerId: v.owner_id,
+    ownerName: v.owner ? `${v.owner.first_name} ${v.owner.last_name}` : "",
+    phone: v.owner?.phone ?? "",
+    petName: v.pet?.name ?? "",
+    species: v.pet?.species ?? "",
+    doctorName: v.doctor?.name ?? null,
+    paid: Math.round(v.payments.reduce((sum, p) => sum + p.amount, 0) * 100) / 100,
+  }));
+}
+
 /** Midnight in Beirut on `day` ("YYYY-MM-DD"), as a UTC timestamp. Beirut is UTC+2 or UTC+3 (summer time). */
 export function startOfDayInBeirut(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
