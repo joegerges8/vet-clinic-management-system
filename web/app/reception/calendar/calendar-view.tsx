@@ -27,14 +27,12 @@ import { addDays } from "@/lib/vet";
 /** Height of a 15-minute slot in the day view, in pixels. */
 const SLOT_PX = 22;
 
-type Column = { key: string; doctorId: string; title: string };
-
 export function CalendarView({
   view,
   date,
   firstDay,
   today,
-  doctorFilter,
+  bookDoctor,
   doctors,
   appointments,
   loadError,
@@ -46,8 +44,8 @@ export function CalendarView({
   date: string;
   firstDay: string;
   today: string;
-  /** "all", "none" (no doctor) or a doctor's id. */
-  doctorFilter: string;
+  /** Doctor to preset in the booking form ("" for any doctor). */
+  bookDoctor: string;
   doctors: Doctor[];
   appointments: CalendarAppointment[];
   loadError: string | null;
@@ -56,9 +54,8 @@ export function CalendarView({
   opened: CalendarAppointment | null;
 }) {
   const router = useRouter();
-  const defaultDoctor = doctorFilter !== "all" && doctorFilter !== "none" ? doctorFilter : "";
   const [booking, setBooking] = useState<BookingDefaults | null>(
-    bookPet ? { date, time: suggestTime(date, today), doctorId: defaultDoctor, pet: bookPet, reason: bookReason } : null,
+    bookPet ? { date, time: suggestTime(date, today), doctorId: bookDoctor, pet: bookPet, reason: bookReason } : null,
   );
   const [openedId, setOpenedId] = useState<string | null>(opened?.id ?? null);
   const openedAppointment = appointments.find((a) => a.id === openedId) ?? (opened?.id === openedId ? opened : null);
@@ -66,29 +63,17 @@ export function CalendarView({
   /** Leaves the address without book= / open= once their dialog is closed, so a reload does not reopen it. */
   function clearUrlDialogs() {
     if (bookPet || opened) {
-      router.replace(calendarHref({ date, view, doctor: doctorFilter === "all" ? undefined : doctorFilter }), { scroll: false });
+      router.replace(calendarHref({ date, view }), { scroll: false });
     }
   }
 
-  const href = (patch: { date?: string; view?: "day" | "week"; doctor?: string }) =>
-    calendarHref({
-      date: patch.date ?? date,
-      view: patch.view ?? view,
-      doctor: (patch.doctor ?? doctorFilter) === "all" ? undefined : (patch.doctor ?? doctorFilter),
-    });
+  const href = (patch: { date?: string; view?: "day" | "week" }) => calendarHref({ date: patch.date ?? date, view: patch.view ?? view });
 
   const step = view === "week" ? 7 : 1;
   const title =
     view === "week" ? `${formatDay(firstDay)} – ${formatDay(addDays(firstDay, 6))} ${firstDay.slice(0, 4)}` : formatLongDay(date);
   const filterChip = (on: boolean) =>
     "rounded-md px-3 py-1.5 text-sm font-medium " + (on ? "bg-teal-50 text-teal-800" : "text-zinc-600 hover:bg-zinc-100");
-
-  const columns: Column[] =
-    doctorFilter === "all"
-      ? [{ key: "none", doctorId: "", title: "Any doctor" }, ...doctors.map((d) => ({ key: d.id, doctorId: d.id, title: `Dr ${d.name}` }))]
-      : doctorFilter === "none"
-        ? [{ key: "none", doctorId: "", title: "Any doctor" }]
-        : doctors.filter((d) => d.id === doctorFilter).map((d) => ({ key: d.id, doctorId: d.id, title: `Dr ${d.name}` }));
 
   return (
     <div className="space-y-4">
@@ -121,23 +106,12 @@ export function CalendarView({
             Week
           </Link>
         </div>
-        <Button onClick={() => setBooking({ date, time: suggestTime(date, today), doctorId: defaultDoctor })}>
+        <Button onClick={() => setBooking({ date, time: suggestTime(date, today), doctorId: bookDoctor })}>
           <PlusIcon /> Book
         </Button>
       </div>
 
-      <nav className="flex flex-wrap gap-1" aria-label="Doctor">
-        <Link href={href({ doctor: "all" })} className={filterChip(doctorFilter === "all")}>
-          All doctors
-        </Link>
-        {doctors.map((d) => (
-          <Link key={d.id} href={href({ doctor: d.id })} className={filterChip(doctorFilter === d.id)}>
-            Dr {d.name}
-          </Link>
-        ))}
-        <Link href={href({ doctor: "none" })} className={filterChip(doctorFilter === "none")}>
-          Any doctor
-        </Link>
+      <div className="flex">
         <span className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {(["scheduled", "confirmed", "completed", "no_show"] as const).map((s) => (
             <span key={s} className={`rounded border px-1.5 py-0.5 ${APPOINTMENT_STATUS_CLASS[s]}`}>
@@ -145,7 +119,7 @@ export function CalendarView({
             </span>
           ))}
         </span>
-      </nav>
+      </div>
 
       {loadError && <p className="text-sm text-destructive">The appointments could not be loaded: {loadError}</p>}
 
@@ -153,10 +127,9 @@ export function CalendarView({
         <DayGrid
           date={date}
           today={today}
-          columns={columns}
           appointments={appointments}
           onOpen={setOpenedId}
-          onBook={(time, doctorId) => setBooking({ date, time, doctorId })}
+          onBook={(time) => setBooking({ date, time, doctorId: bookDoctor })}
         />
       ) : (
         <WeekGrid
@@ -165,7 +138,7 @@ export function CalendarView({
           appointments={appointments}
           dayHref={(d) => href({ date: d, view: "day" })}
           onOpen={setOpenedId}
-          onBook={(d) => setBooking({ date: d, time: suggestTime(d, today), doctorId: defaultDoctor })}
+          onBook={(d) => setBooking({ date: d, time: suggestTime(d, today), doctorId: bookDoctor })}
         />
       )}
 
@@ -254,17 +227,15 @@ function place(list: CalendarAppointment[], startMin: number): Placed[] {
 function DayGrid({
   date,
   today,
-  columns,
   appointments,
   onOpen,
   onBook,
 }: {
   date: string;
   today: string;
-  columns: Column[];
   appointments: CalendarAppointment[];
   onOpen: (id: string) => void;
-  onBook: (time: string, doctorId: string) => void;
+  onBook: (time: string) => void;
 }) {
   const now = useNowMinutes();
   // Hours shown: the clinic's day, widened when an appointment is earlier or later.
@@ -276,26 +247,14 @@ function DayGrid({
   const slots = ((endHour - startHour) * 60) / SLOT_MINUTES;
   const height = slots * SLOT_PX;
 
-  const byColumn = useMemo(() => {
-    const map = new Map<string, Placed[]>();
-    for (const c of columns) {
-      map.set(
-        c.key,
-        place(
-          appointments.filter((a) => (a.doctorId ?? "") === c.doctorId),
-          startMin,
-        ),
-      );
-    }
-    return map;
-  }, [appointments, columns, startMin]);
+  const placed = useMemo(() => place(appointments, startMin), [appointments, startMin]);
 
   const isPastDay = date < today;
   const slotIsPast = (slotStart: number) => isPastDay || (date === today && now !== null && slotStart + SLOT_MINUTES <= now);
 
   return (
     <div className="overflow-x-auto rounded-xl border bg-white">
-      <div className="flex min-w-[720px]">
+      <div className="flex min-w-[480px]">
         {/* Hours */}
         <div className="w-14 shrink-0 border-r">
           <div className="h-9 border-b" />
@@ -308,9 +267,8 @@ function DayGrid({
           </div>
         </div>
 
-        {columns.map((col) => (
-          <div key={col.key} className={`min-w-40 border-r last:border-r-0 ${col.doctorId === "" ? "flex-[1.4]" : "flex-1"}`}>
-            <div className="sticky top-0 flex h-9 items-center justify-center border-b bg-zinc-50 text-sm font-medium">{col.title}</div>
+        <div className="flex-1">
+            <div className="sticky top-0 h-9 border-b bg-zinc-50" />
             <div className="relative" style={{ height }}>
               {/* Empty slots: click to book */}
               {Array.from({ length: slots }, (_, i) => {
@@ -322,8 +280,8 @@ function DayGrid({
                     key={i}
                     type="button"
                     disabled={past}
-                    aria-label={`Book ${time} with ${col.title}`}
-                    onClick={() => onBook(time, col.doctorId)}
+                    aria-label={`Book ${time}`}
+                    onClick={() => onBook(time)}
                     className={
                       "absolute inset-x-0 block " +
                       (i % 4 === 0 ? "border-t border-zinc-200 " : "border-t border-dashed border-zinc-100 ") +
@@ -334,16 +292,17 @@ function DayGrid({
                 );
               })}
 
-              {(byColumn.get(col.key) ?? []).map(({ a, top, height: h, lane, lanes }) => (
+              {placed.map(({ a, top, height: h, lane, lanes }) => (
                 <button
                   key={a.id}
                   type="button"
                   onClick={() => onOpen(a.id)}
-                  title={`${beirutParts(a.scheduledAt).time} ${a.petName} · ${a.ownerName} · ${a.reason}`}
+                  title={`${beirutParts(a.scheduledAt).time} ${a.petName} · ${a.ownerName} · ${a.doctorName ? `Dr ${a.doctorName}` : "Any doctor"} · ${a.reason}`}
                   className={`absolute overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-xs leading-tight shadow-sm hover:z-10 hover:shadow ${APPOINTMENT_STATUS_CLASS[a.status]}`}
                   style={{ top: top + 1, height: h, left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` }}
                 >
                   <span className="font-semibold tabular-nums">{beirutParts(a.scheduledAt).time}</span> <span className="font-medium">{a.petName}</span>
+                  {a.doctorName && <span className="opacity-80"> · Dr {a.doctorName}</span>}
                   {h > SLOT_PX && <span className="block truncate opacity-80">{a.ownerName}</span>}
                   {h > SLOT_PX * 2 && <span className="block truncate opacity-80">{a.reason}</span>}
                 </button>
@@ -353,8 +312,7 @@ function DayGrid({
                 <div className="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-red-500" style={{ top: ((now - startMin) / SLOT_MINUTES) * SLOT_PX }} />
               )}
             </div>
-          </div>
-        ))}
+        </div>
       </div>
     </div>
   );

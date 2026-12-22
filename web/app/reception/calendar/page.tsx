@@ -12,8 +12,8 @@ import { CalendarView } from "./calendar-view";
 export const metadata: Metadata = { title: "Calendar" };
 
 /**
- * Appointments calendar: day view (one column per doctor, plus "Any doctor") and week view, filter by doctor.
- * Address options: date, view=week, doctor=<id>|none, book=<petId> (opens the booking form, e.g. from checkout),
+ * Appointments calendar: day view (all doctors in one column) and week view.
+ * Address options: date, view=week, doctor=<id> (presets the doctor when booking), book=<petId> (opens the booking form, e.g. from checkout),
  * reason (prefills it), open=<appointmentId>.
  */
 export default async function CalendarPage({ searchParams }: PageProps<"/reception/calendar">) {
@@ -22,7 +22,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/recepti
   const today = todayInBeirut();
   const date = /^\d{4}-\d{2}-\d{2}$/.test(param("date")) ? param("date") : today;
   const view = param("view") === "week" ? "week" : "day";
-  const doctorFilter = param("doctor") === "none" || isUuid(param("doctor")) ? param("doctor") : "all";
+  const bookDoctor = isUuid(param("doctor")) ? param("doctor") : "";
 
   const first = view === "week" ? weekStart(date) : date;
   const days = view === "week" ? 7 : 1;
@@ -31,15 +31,13 @@ export default async function CalendarPage({ searchParams }: PageProps<"/recepti
   const bookPetId = isUuid(param("book")) ? param("book") : null;
   const openId = isUuid(param("open")) ? param("open") : null;
 
-  let query = supabase
+  const query = supabase
     .from("appointments")
     .select(APPOINTMENT_SELECT)
     .gte("scheduled_at", startOfDayInBeirut(first))
     .lt("scheduled_at", startOfDayInBeirut(addDays(first, days)))
     .neq("status", "cancelled")
     .order("scheduled_at");
-  if (doctorFilter === "none") query = query.is("doctor_id", null);
-  else if (doctorFilter !== "all") query = query.eq("doctor_id", doctorFilter);
 
   const [doctors, { data: rows, error }, { data: bookPet }, { data: opened }] = await Promise.all([
     loadDoctors(supabase),
@@ -52,12 +50,12 @@ export default async function CalendarPage({ searchParams }: PageProps<"/recepti
 
   return (
     <CalendarView
-      key={`${view}-${first}-${doctorFilter}`}
+      key={`${view}-${first}`}
       view={view}
       date={date}
       firstDay={first}
       today={today}
-      doctorFilter={doctorFilter}
+      bookDoctor={bookDoctor}
       doctors={doctors}
       appointments={(rows ?? []).map(toCalendarAppointment)}
       loadError={error?.message ?? null}
