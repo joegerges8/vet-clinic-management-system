@@ -1,8 +1,8 @@
 import { PhoneOff, UserCheck, UserMinus, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 
-import { Donut, StackedBars } from "@/app/admin/charts";
-import { Card, StatCard } from "@/app/admin/ui";
+import { Donut, StackedBars } from "@/app/(staff)/admin/charts";
+import { Card, StatCard } from "@/app/(staff)/admin/ui";
 import { formatDate, formatPhone } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 

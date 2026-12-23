@@ -124,3 +124,21 @@ export function VisitSkeleton() {
     </div>
   );
 }
+
+/** Any staff page while it opens: a title, a row of tiles and a large block. */
+export function PageSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading">
+      <div className="space-y-2">
+        <Bar className="h-8 w-64" />
+        <Bar className="h-4 w-80 max-w-full" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Bar key={i} className="h-28 rounded-xl" />
+        ))}
+      </div>
+      <Bar className="h-72 w-full rounded-xl" />
+    </div>
+  );
+}

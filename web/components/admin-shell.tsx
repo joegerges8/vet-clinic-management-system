@@ -3,7 +3,7 @@ import { Inter } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { signOut } from "@/app/actions";
-import { requireRole, ROLE_LABEL, type Role, type Staff } from "@/lib/auth";
+import { ROLE_LABEL, type Role, type Staff } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { OPEN_STATUSES } from "@/lib/visit";
@@ -16,14 +16,6 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 function initials(name: string): string {
   const parts = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "A";
-}
-
-/**
- * Page frame for the admin pages: dark sidebar on the left, a thin top bar, and the page.
- * Admins only (others are redirected by requireRole). Must be rendered inside <Suspense>.
- */
-export async function AdminShell({ children }: { children: ReactNode }) {
-  return <AdminFrame staff={await requireRole(["admin"])}>{children}</AdminFrame>;
 }
 
 /**
@@ -93,19 +85,6 @@ export async function AdminFrame({ staff, children }: { staff: Staff & { role: R
       >
         {children}
       </AdminChrome>
-    </div>
-  );
-}
-
-/** Shown while the role check runs: the same frame, empty. */
-export function AdminShellFallback() {
-  return (
-    <div className={`${inter.variable} admin-theme flex h-dvh w-full overflow-hidden`}>
-      <aside className="hidden h-full w-60 shrink-0 bg-sidebar lg:block" />
-      <main className="flex flex-1 flex-col">
-        <div className="h-[45px] border-b border-border bg-card" />
-        <p className="p-4 text-sm text-muted-foreground sm:p-6">Loading…</p>
-      </main>
     </div>
   );
 }
