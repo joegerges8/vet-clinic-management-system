@@ -7,6 +7,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   Menu,
+  Receipt,
   Settings,
   Stethoscope,
   Tags,
@@ -19,14 +20,26 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 type Item = { href: string; label: string; icon: LucideIcon };
+/** A sidebar entry that opens to show its sub-pages instead of being a link itself. */
+type Folder = { label: string; icon: LucideIcon; prefix: string; items: Item[] };
+type Entry = Item | Folder;
+const isFolder = (e: Entry): e is Folder => "items" in e;
 
 /** The admin sidebar, in groups. Links outside /admin open the reception and vet screens. */
-const GROUPS: { label: string; items: Item[] }[] = [
+const GROUPS: { label: string; items: Entry[] }[] = [
   {
     label: "Overview",
     items: [
       { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/admin/reports", label: "Daily report", icon: ChartColumn },
+      {
+        label: "Reports",
+        icon: ChartColumn,
+        prefix: "/admin/reports",
+        items: [
+          { href: "/admin/reports", label: "Daily report", icon: ChartColumn },
+          { href: "/admin/reports/monthly", label: "Monthly report", icon: ChartColumn },
+        ],
+      },
     ],
   },
   {
@@ -42,12 +55,13 @@ const GROUPS: { label: string; items: Item[] }[] = [
     label: "Admin",
     items: [
       { href: "/admin/catalog", label: "Price list", icon: Tags },
+      { href: "/admin/expenses", label: "Expenses", icon: Receipt },
       { href: "/admin/settings", label: "Staff & settings", icon: Settings },
     ],
   },
 ];
 
-const ALL = GROUPS.flatMap((g) => g.items);
+const ALL = GROUPS.flatMap((g) => g.items).flatMap((e) => (isFolder(e) ? e.items : [e]));
 
 /** The most specific item matching the address (/admin/catalog is "Price list", not "Dashboard"). */
 function currentItem(pathname: string): Item | undefined {
@@ -63,6 +77,36 @@ export function AdminNav({ badges }: { badges: Record<string, number> }) {
   const [clicked, setClicked] = useState<{ href: string; from: string } | null>(null);
   const current = clicked && clicked.from === pathname ? clicked.href : currentItem(pathname)?.href;
 
+  // Folders open by themselves on their own pages; a click on the folder opens or closes it.
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+
+  const link = ({ href, label, icon: Icon }: Item, sub = false) => {
+    const active = href === current;
+    const badge = badges[href];
+    return (
+      <li key={href}>
+        <Link
+          href={href}
+          onClick={() => setClicked({ href, from: pathname })}
+          aria-current={active ? "page" : undefined}
+          className={
+            "flex w-full items-center gap-3 rounded-md py-2 text-[0.8125rem] transition-colors duration-150 " +
+            (sub ? "pr-3 pl-10 " : "px-3 ") +
+            (active ? "bg-sidebar-accent font-medium text-white" : "text-[rgba(226,234,242,0.65)] hover:bg-white/5 hover:text-white")
+          }
+        >
+          {!sub && <Icon size={15} className={active ? "text-primary" : "text-[rgba(226,234,242,0.5)]"} />}
+          <span>{label}</span>
+          {badge ? (
+            <span className="ml-auto rounded-full bg-primary px-1.5 py-0.5 text-[0.625rem] leading-none text-white">{badge}</span>
+          ) : (
+            active && <ChevronRight size={12} className="ml-auto text-[rgba(226,234,242,0.4)]" />
+          )}
+        </Link>
+      </li>
+    );
+  };
+
   return (
     <nav className="flex-1 overflow-y-auto px-3 py-4">
       {GROUPS.map((group) => (
@@ -71,32 +115,30 @@ export function AdminNav({ badges }: { badges: Record<string, number> }) {
             {group.label}
           </p>
           <ul className="space-y-0.5">
-            {group.items.map(({ href, label, icon: Icon }) => {
-              const active = href === current;
-              const badge = badges[href];
+            {group.items.map((entry) => {
+              if (!isFolder(entry)) return link(entry);
+              const inside = pathname === entry.prefix || pathname.startsWith(entry.prefix + "/");
+              const open = opened[entry.prefix] ?? inside;
+              const Icon = entry.icon;
               return (
-                <li key={href}>
-                  <Link
-                    href={href}
-                    onClick={() => setClicked({ href, from: pathname })}
-                    aria-current={active ? "page" : undefined}
+                <li key={entry.prefix}>
+                  <button
+                    type="button"
+                    onClick={() => setOpened((o) => ({ ...o, [entry.prefix]: !open }))}
+                    aria-expanded={open}
                     className={
-                      "flex w-full items-center gap-3 rounded-md px-3 py-2 text-[0.8125rem] transition-colors duration-150 " +
-                      (active
-                        ? "bg-sidebar-accent font-medium text-white"
-                        : "text-[rgba(226,234,242,0.65)] hover:bg-white/5 hover:text-white")
+                      "flex w-full items-center gap-3 rounded-md px-3 py-2 text-[0.8125rem] transition-colors duration-150 hover:bg-white/5 hover:text-white " +
+                      (inside ? "font-medium text-white" : "text-[rgba(226,234,242,0.65)]")
                     }
                   >
-                    <Icon size={15} className={active ? "text-primary" : "text-[rgba(226,234,242,0.5)]"} />
-                    <span>{label}</span>
-                    {badge ? (
-                      <span className="ml-auto rounded-full bg-primary px-1.5 py-0.5 text-[0.625rem] leading-none text-white">
-                        {badge}
-                      </span>
-                    ) : (
-                      active && <ChevronRight size={12} className="ml-auto text-[rgba(226,234,242,0.4)]" />
-                    )}
-                  </Link>
+                    <Icon size={15} className={inside ? "text-primary" : "text-[rgba(226,234,242,0.5)]"} />
+                    <span>{entry.label}</span>
+                    <ChevronRight
+                      size={12}
+                      className={"ml-auto text-[rgba(226,234,242,0.4)] transition-transform " + (open ? "rotate-90" : "")}
+                    />
+                  </button>
+                  {open && <ul className="mt-0.5 space-y-0.5">{entry.items.map((i) => link(i, true))}</ul>}
                 </li>
               );
             })}

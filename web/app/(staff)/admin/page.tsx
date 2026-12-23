@@ -248,7 +248,7 @@ export default async function AdminDashboard() {
                 { label: "Add customer", icon: UserPlus, href: "/customers/new" },
                 { label: "Calendar", icon: CalendarDays, href: "/reception/calendar" },
                 { label: "Price list", icon: Tags, href: "/admin/catalog" },
-                { label: "Daily report", icon: ChartColumn, href: "/admin/reports" },
+                { label: "Reports", icon: ChartColumn, href: "/admin/reports" },
               ].map(({ label, icon: Icon, href }) => (
                 <Link
                   key={label}

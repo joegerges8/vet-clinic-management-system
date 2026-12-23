@@ -55,6 +55,13 @@ export const catalogItemSchema = z
     name: z.string().trim().min(1, "Enter the name.").max(100, "Keep the name under 100 characters."),
     type: z.enum(["service", "vaccine", "medication", "product"], { error: "Choose the type." }),
     price: money("The price").refine((v) => v <= 100_000, "The price is too large."),
+    /** What the clinic pays for one unit (admin only, for profit). Empty: no cost entered. */
+    cost: z
+      .string()
+      .trim()
+      .transform((v) => v.replace(",", "."))
+      .refine((v) => v === "" || /^\d+(\.\d{1,2})?$/.test(v), "The cost must be an amount like 12 or 12.50.")
+      .refine((v) => v === "" || Number(v) <= 100_000, "The cost is too large."),
     unit: z.string().trim().max(30, "Keep the unit under 30 characters."),
     validDays: z
       .string()

@@ -21,7 +21,7 @@ function refresh(visitId: string, ownerId: string) {
   revalidatePath("/reception");
   revalidatePath(`/customers/${ownerId}`);
   revalidatePath(`/print/visits/${visitId}`);
-  revalidatePath("/admin/reports");
+  revalidatePath("/admin/reports", "layout");
 }
 
 /**

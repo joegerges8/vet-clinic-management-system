@@ -25,6 +25,8 @@ export type CatalogRow = {
   unit: string | null;
   vaccine_valid_days: number | null;
   active: boolean;
+  /** Latest cost (what the clinic pays), or null when none was entered. */
+  cost: number | null;
 };
 
 const TYPES: ItemType[] = ["service", "vaccine", "medication", "product"];
@@ -98,6 +100,8 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
               <th className="px-4 py-2 font-medium">Name</th>
               <th className="px-4 py-2 font-medium">Type</th>
               <th className="px-4 py-2 text-right font-medium">Price</th>
+              <th className="px-4 py-2 text-right font-medium">Cost</th>
+              <th className="px-4 py-2 text-right font-medium">Margin</th>
               <th className="px-4 py-2 font-medium">Unit</th>
               <th className="px-4 py-2 font-medium">Valid for</th>
               <th className="w-48" />
@@ -111,6 +115,10 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
                 </td>
                 <td className="px-4 py-2">{TYPE_NAME[i.type]}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.price)}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{i.cost === null ? "—" : formatMoney(i.cost)}</td>
+                <td className={"px-4 py-2 text-right tabular-nums " + (i.cost !== null && i.cost > i.price ? "text-destructive" : "")}>
+                  {i.cost === null ? "—" : formatMoney(i.price - i.cost)}
+                </td>
                 <td className="px-4 py-2">{i.unit || "—"}</td>
                 <td className="px-4 py-2">{i.vaccine_valid_days ? `${i.vaccine_valid_days} days` : "—"}</td>
                 <td className="px-4 py-1.5 text-right whitespace-nowrap">
@@ -125,7 +133,7 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
             ))}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-muted-foreground">
+                <td colSpan={8} className="px-4 py-6 text-center text-muted-foreground">
                   No items match.
                 </td>
               </tr>
@@ -146,6 +154,15 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
   );
 }
 
+/** Price minus cost, as the admin types them; empty until both are amounts. */
+function marginText(price: string, cost: string): string {
+  const p = Number(price.trim().replace(",", "."));
+  const c = Number(cost.trim().replace(",", "."));
+  if (!price.trim() || !cost.trim() || !Number.isFinite(p) || !Number.isFinite(c)) return "—";
+  const m = p - c;
+  return `${formatMoney(m)}${p > 0 ? ` (${Math.round((m / p) * 100)}%)` : ""}`;
+}
+
 function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; defaultType: ItemType; onClose: () => void }) {
   const router = useRouter();
   const [saving, startSaving] = useTransition();
@@ -153,6 +170,7 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
     name: item?.name ?? "",
     type: item?.type ?? defaultType,
     price: item ? item.price.toFixed(2) : "",
+    cost: item?.cost != null ? item.cost.toFixed(2) : "",
     unit: item?.unit ?? "",
     validDays: item?.vaccine_valid_days?.toString() ?? "",
   });
@@ -218,6 +236,24 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
               />
             </div>
             <div className="space-y-1.5">
+              <Label htmlFor="item-cost">Cost (USD)</Label>
+              <Input
+                id="item-cost"
+                inputMode="decimal"
+                className="text-right"
+                placeholder={values.type === "service" ? "optional" : ""}
+                value={values.cost}
+                aria-invalid={invalid("cost")}
+                onChange={(e) => set("cost", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="item-margin">Profit per {values.unit.trim() || "unit"}</Label>
+              <p id="item-margin" className="flex h-9 items-center justify-end px-3 text-sm tabular-nums text-muted-foreground">
+                {marginText(values.price, values.cost)}
+              </p>
+            </div>
+            <div className="space-y-1.5">
               <Label htmlFor="item-unit">Unit (optional)</Label>
               <Input id="item-unit" placeholder="dose, tablet, box…" value={values.unit} aria-invalid={invalid("unit")} onChange={(e) => set("unit", e.target.value)} />
             </div>
@@ -235,9 +271,11 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
               </div>
             )}
           </div>
-          {values.type === "vaccine" && (
-            <p className="text-xs text-muted-foreground">The next due date of a dose is the date given plus these days.</p>
-          )}
+          <p className="text-xs text-muted-foreground">
+            The cost is what the clinic pays for one {values.unit.trim() || "unit"}. Only admins see it; a new cost counts for
+            items billed from now on.
+            {values.type === "vaccine" && " The next due date of a dose is the date given plus the valid days."}
+          </p>
 
           {error && (
             <p role="alert" className="text-sm text-destructive">

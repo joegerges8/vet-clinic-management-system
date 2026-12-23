@@ -32,20 +32,42 @@ export async function saveCatalogItem(id: string | null, input: CatalogItemInput
 
   const supabase = await createClient();
   const row = catalogRow(parsed.data);
-  const { error, count } =
+  const { data: saved, error } =
     id === null
-      ? await supabase.from("catalog_items").insert(row, { count: "exact" })
-      : await supabase.from("catalog_items").update(row, { count: "exact" }).eq("id", id);
+      ? await supabase.from("catalog_items").insert(row).select("id")
+      : await supabase.from("catalog_items").update(row).eq("id", id).select("id");
 
   if (error?.code === "23505") {
     return { error: "An item with this name and type is already on the price list.", field: "name" };
   }
-  if (error || !count) {
+  if (error || !saved?.length) {
     if (error) console.error("saveCatalogItem failed", error);
     return { error: "The item could not be saved. Try again." };
   }
 
+  // The cost is kept with its history: a new row only when it changes, so past months keep theirs.
+  if (parsed.data.cost !== "") {
+    const itemId = saved[0].id;
+    const cost = Number(parsed.data.cost);
+    const { data: current } = await supabase
+      .from("item_costs")
+      .select("cost")
+      .eq("catalog_item_id", itemId)
+      .order("valid_from", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (current?.cost !== cost) {
+      const { error: costError } = await supabase.from("item_costs").insert({ catalog_item_id: itemId, cost });
+      if (costError) {
+        console.error("saveCatalogItem cost failed", costError);
+        refresh();
+        return { error: "The item was saved, but its cost was not. Try again.", field: "cost" };
+      }
+    }
+  }
+
   refresh();
+  revalidatePath("/admin");
   return { ok: true };
 }
 
