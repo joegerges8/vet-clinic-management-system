@@ -25,6 +25,7 @@ export type CatalogRow = {
   unit: string | null;
   vaccine_valid_days: number | null;
   active: boolean;
+  barcode: string | null;
   /** Latest cost (what the clinic pays), or null when none was entered. */
   cost: number | null;
 };
@@ -45,7 +46,7 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter(
-      (i) => (type === "all" || i.type === type) && (showInactive || i.active) && (!q || i.name.toLowerCase().includes(q)),
+      (i) => (type === "all" || i.type === type) && (showInactive || i.active) && (!q || i.name.toLowerCase().includes(q) || i.barcode?.toLowerCase() === q),
     );
   }, [items, type, query, showInactive]);
   const inactiveCount = items.filter((i) => !i.active).length;
@@ -80,7 +81,7 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
         </div>
         <div className="relative min-w-48 flex-1">
           <SearchIcon className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="bg-white pl-8" placeholder="Search by name" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Input className="bg-white pl-8" placeholder="Search by name or barcode" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         {inactiveCount > 0 && (
           <label className="flex items-center gap-2 text-sm">
@@ -112,6 +113,7 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
               <tr key={i.id} className={i.active ? "" : "bg-zinc-50 text-muted-foreground"}>
                 <td className="px-4 py-2 font-medium">
                   {i.name} {!i.active && <Badge variant="outline">Deactivated</Badge>}
+                  {i.barcode && <span className="block text-xs font-normal text-muted-foreground tabular-nums">{i.barcode}</span>}
                 </td>
                 <td className="px-4 py-2">{TYPE_NAME[i.type]}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.price)}</td>

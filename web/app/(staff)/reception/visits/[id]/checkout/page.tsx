@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { BillEditor } from "@/components/bill-editor";
 import { buttonVariants } from "@/components/ui/button";
 import { ACTIVE_APPOINTMENT, APPOINTMENT_STATUS_LABEL, beirutParts, calendarHref, formatLongDay } from "@/lib/appointments";
+import { fetchAll } from "@/lib/fetch-all";
 import { formatDate, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
@@ -53,7 +54,15 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
         .order("created_at"),
       supabase.from("vaccinations").select("vaccine_name, next_due_date").eq("visit_id", id).order("created_at"),
       supabase.from("prescriptions").select("medication, dose, frequency, duration").eq("visit_id", id).order("created_at"),
-      supabase.from("catalog_items").select("id, name, type, price, unit, vaccine_valid_days").eq("active", true).order("name"),
+      fetchAll((from, to) =>
+        supabase
+          .from("catalog_items")
+          .select("id, name, type, price, unit, vaccine_valid_days, barcode")
+          .eq("active", true)
+          .order("name")
+          .order("id")
+          .range(from, to),
+      ),
       supabase.from("payments").select("id, amount, method, reference, paid_at").eq("visit_id", id).order("paid_at"),
     ]);
   if (!visit || !visit.pet || !visit.owner) notFound();
@@ -94,6 +103,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
     price: c.price,
     unit: c.unit,
     validDays: c.vaccine_valid_days,
+    barcode: c.barcode,
   }));
   const c = visit.consultation;
   const editable = EDITABLE_STATUSES.includes(visit.status);

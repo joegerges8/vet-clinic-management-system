@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { fetchAll } from "@/lib/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 
 import { CatalogTable } from "./catalog-table";
@@ -10,11 +11,15 @@ export const metadata: Metadata = { title: "Price list" };
 export default async function CatalogPage() {
   const supabase = await createClient();
   const [{ data, error }, { data: costs }] = await Promise.all([
-    supabase
-      .from("catalog_items")
-      .select("id, name, type, price, unit, vaccine_valid_days, active")
-      .order("type")
-      .order("name"),
+    fetchAll((from, to) =>
+      supabase
+        .from("catalog_items")
+        .select("id, name, type, price, unit, vaccine_valid_days, active, barcode")
+        .order("type")
+        .order("name")
+        .order("id")
+        .range(from, to),
+    ),
     supabase.from("item_costs").select("catalog_item_id, cost").order("valid_from", { ascending: false }),
   ]);
   // The latest cost of each item (rows come newest first).

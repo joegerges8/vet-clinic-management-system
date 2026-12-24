@@ -2,7 +2,7 @@
 
 import { CheckIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { addInvoiceItem, removeInvoiceItem, updateInvoiceItem, type BillResult } from "@/app/bill-actions";
@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cents } from "@/lib/billing";
 import { formatMoney } from "@/lib/format";
-import { SELECT_CLASS } from "@/lib/utils";
 import { ITEM_TYPE_LABEL, type CatalogOption } from "@/lib/vet";
 
 /**
@@ -77,7 +76,8 @@ export function BillEditor({
   note?: string;
 }) {
   const { pending, run } = useBillAction();
-  const [itemId, setItemId] = useState("");
+  // What was typed or scanned into the item search.
+  const [search, setSearch] = useState("");
   const [qty, setQty] = useState("1");
   // The line being changed, with what was typed.
   const [editing, setEditing] = useState<{ id: string; qty: string; discount: string } | null>(null);
@@ -101,7 +101,27 @@ export function BillEditor({
     run(() => updateInvoiceItem(visitId, editing.id, { qty: q, discount: d }), "Line changed.", () => setEditing(null));
   }
   const services = catalog.filter((c) => c.type === "service");
-  const types = ["service", "vaccine", "medication", "product"] as const;
+  // Up to 30 items whose name has the text, or whose barcode starts with it; an exact barcode comes first.
+  const matches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    const exact = catalog.filter((c) => c.barcode?.toLowerCase() === q);
+    const rest = catalog.filter(
+      (c) => c.barcode?.toLowerCase() !== q && (c.name.toLowerCase().includes(q) || c.barcode?.toLowerCase().startsWith(q)),
+    );
+    return [...exact, ...rest].slice(0, 30);
+  }, [catalog, search]);
+
+  /** Enter in the search (a barcode scanner sends one): adds the scanned item, or the only match. */
+  function addFromSearch() {
+    const q = search.trim().toLowerCase();
+    if (!q) return;
+    const byCode = catalog.find((c) => c.barcode?.toLowerCase() === q);
+    const byName = catalog.find((c) => c.name.toLowerCase() === q);
+    const pick = byCode ?? byName ?? (matches.length === 1 ? matches[0] : undefined);
+    if (pick) add(pick.id, Number(qty.replace(",", ".")));
+    else toast.error(matches.length ? "Several items match: choose one from the list." : "No item on the price list matches.");
+  }
 
   function add(id: string, quantity: number) {
     const item = catalog.find((c) => c.id === id);
@@ -114,7 +134,7 @@ export function BillEditor({
       return;
     }
     run(() => addInvoiceItem(visitId, { catalogItemId: id, qty: quantity }), `${item.name} added.`, () => {
-      setItemId("");
+      setSearch("");
       setQty("1");
     });
   }
@@ -244,32 +264,52 @@ export function BillEditor({
             </div>
           )}
           <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-56 flex-1 space-y-1.5">
-              <Label htmlFor="bill-item">Item</Label>
-              <select id="bill-item" className={SELECT_CLASS + " bg-white"} value={itemId} onChange={(e) => setItemId(e.target.value)}>
-                <option value="">Choose from the price list…</option>
-                {types.map((t) => (
-                  <optgroup key={t} label={ITEM_TYPE_LABEL[t]}>
-                    {catalog
-                      .filter((c) => c.type === t)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} — {formatMoney(c.price)}
-                          {c.unit ? ` / ${c.unit}` : ""}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
             <div className="w-20 space-y-1.5">
               <Label htmlFor="bill-qty">Qty</Label>
               <Input id="bill-qty" type="number" min={0} step="any" className="bg-white" value={qty} onChange={(e) => setQty(e.target.value)} />
             </div>
-            <Button onClick={() => add(itemId, Number(qty.replace(",", ".")))}>
-              <PlusIcon /> Add
-            </Button>
+            <div className="min-w-56 flex-1 space-y-1.5">
+              <Label htmlFor="bill-item">Item</Label>
+              <Input
+                id="bill-item"
+                className="bg-white"
+                placeholder="Type a name or scan a barcode…"
+                autoComplete="off"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addFromSearch();
+                  }
+                }}
+              />
+            </div>
           </div>
+          {matches.length > 0 && (
+            <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border bg-white" aria-label="Matching items">
+              {matches.map((c) => (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    onClick={() => add(c.id, Number(qty.replace(",", ".")))}
+                    className="flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-zinc-50"
+                  >
+                    <PlusIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="flex-1">
+                      {c.name}
+                      <span className="ml-2 text-xs text-muted-foreground">{ITEM_TYPE_LABEL[c.type]}</span>
+                    </span>
+                    <span className="tabular-nums">
+                      {formatMoney(c.price)}
+                      {c.unit ? <span className="text-muted-foreground"> / {c.unit}</span> : null}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {search.trim() !== "" && matches.length === 0 && <p className="text-sm text-muted-foreground">No item on the price list matches.</p>}
           {note && <p className="text-xs text-muted-foreground">{note}</p>}
         </fieldset>
       )}
