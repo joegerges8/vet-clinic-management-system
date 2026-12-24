@@ -10,7 +10,7 @@ import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
 import { loadDoctors } from "@/lib/board";
 import { createClient } from "@/lib/supabase/server";
-import { consultationToInput, type CatalogOption, type ReminderOption } from "@/lib/vet";
+import { consultationToInput, fitsSpecies, type CatalogOption, type ReminderOption } from "@/lib/vet";
 import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
 
 import { PetCard, Timeline, VaccineStatus, type HistoryVisit } from "./patient-panel";
@@ -64,7 +64,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
       fetchAll((from, to) =>
         supabase
           .from("catalog_items")
-          .select("id, name, type, price, unit, vaccine_valid_days, barcode")
+          .select("id, name, type, price, unit, vaccine_valid_days, barcode, species")
           .eq("active", true)
           .order("name")
           .order("id")
@@ -114,6 +114,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
     validDays: c.vaccine_valid_days,
     reminderOptions: optionsByItem.get(c.id),
     barcode: c.barcode,
+    species: c.species,
   }));
 
   const pastVisits: HistoryVisit[] = (history ?? []).map((v) => ({
@@ -135,6 +136,8 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
   if (consultation?.weight_kg) weights.push({ date: dateInBeirut(visit.arrived_at), kg: consultation.weight_kg });
 
   const pet = visit.pet;
+  // Vaccine pickers offer only what fits the patient: dog vaccines for dogs, cat vaccines for cats.
+  const forPet = catalog.filter((c) => fitsSpecies(c, pet.species));
   const ownerName = `${visit.owner.first_name} ${visit.owner.last_name}`;
 
   return (
@@ -165,7 +168,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
           <VaccineStatus
             petId={pet.id}
             vaccinations={petVaccinations ?? []}
-            vaccines={catalog.filter((c) => c.type === "vaccine")}
+            vaccines={forPet.filter((c) => c.type === "vaccine")}
             today={today}
             canAdd
           />
@@ -186,6 +189,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
             prescriptions={prescriptions ?? []}
             items={items ?? []}
             catalog={catalog}
+            vaccines={forPet.filter((c) => c.type === "vaccine" || c.reminderOptions?.length)}
             doctors={doctors}
             busy={busy}
             doctor={visit.doctor}

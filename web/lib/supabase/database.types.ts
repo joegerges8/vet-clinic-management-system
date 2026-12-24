@@ -165,6 +165,7 @@ export type Database = {
           id: string
           name: string
           price: number
+          species: string | null
           stock_qty: number | null
           type: Database["public"]["Enums"]["item_type"]
           unit: string | null
@@ -179,6 +180,7 @@ export type Database = {
           id?: string
           name: string
           price: number
+          species?: string | null
           stock_qty?: number | null
           type: Database["public"]["Enums"]["item_type"]
           unit?: string | null
@@ -192,6 +194,7 @@ export type Database = {
           id?: string
           name?: string
           price?: number
+          species?: string | null
           stock_qty?: number | null
           type?: Database["public"]["Enums"]["item_type"]
           unit?: string | null

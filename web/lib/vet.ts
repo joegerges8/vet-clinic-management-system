@@ -204,7 +204,14 @@ export type CatalogOption = {
   reminderOptions?: ReminderOption[];
   /** From the old POS; a scan or a typed code finds the item. */
   barcode?: string | null;
+  /** "dog" or "cat" when the item is for one animal only; null or missing: both. */
+  species?: string | null;
 };
+
+/** Whether an item may be offered for a pet of this species (items for both always are). */
+export function fitsSpecies(item: { species?: string | null }, petSpecies: string | null | undefined): boolean {
+  return !item.species || !petSpecies || item.species === petSpecies.toLowerCase();
+}
 
 export const ITEM_TYPE_LABEL: Record<CatalogOption["type"], string> = {
   service: "Services",

@@ -14,7 +14,7 @@ import { formatDate, formatMoney, formatPhone, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { petAge, todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
-import type { CatalogOption } from "@/lib/vet";
+import { fitsSpecies, type CatalogOption } from "@/lib/vet";
 import { OPEN_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL, visitReason } from "@/lib/visit";
 
 import { OldVaccineDialog } from "../../vet/old-vaccine-dialog";
@@ -50,7 +50,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
       .order("arrived_at", { ascending: false })
       .limit(100),
     getStaff(),
-    supabase.from("catalog_items").select("id, name, price, unit, vaccine_valid_days").eq("type", "vaccine").eq("active", true).order("name"),
+    supabase.from("catalog_items").select("id, name, price, unit, vaccine_valid_days, species").eq("type", "vaccine").eq("active", true).order("name"),
     // Upcoming appointments, from the start of today.
     supabase
       .from("appointments")
@@ -74,6 +74,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
     price: v.price,
     unit: v.unit,
     validDays: v.vaccine_valid_days,
+    species: v.species,
   }));
   // A pet with an open visit shows its status instead of the "Open visit" button.
   const openVisitOf = new Map(
@@ -183,7 +184,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                     <CalendarPlusIcon /> Book
                   </Link>
                 )}
-                {isVet && <OldVaccineDialog petId={pet.id} vaccines={vaccines} today={today} />}
+                {isVet && <OldVaccineDialog petId={pet.id} vaccines={vaccines.filter((v) => fitsSpecies(v, pet.species))} today={today} />}
                 <Link
                   href={`/customers/${id}/pets/${pet.id}/edit`}
                   className={buttonVariants({ variant: "ghost", size: "sm" })}

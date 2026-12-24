@@ -35,6 +35,7 @@ export function VisitForm({
   prescriptions,
   items,
   catalog,
+  vaccines,
   doctors,
   busy,
   doctor,
@@ -50,6 +51,8 @@ export function VisitForm({
   prescriptions: VisitPrescription[];
   items: VisitInvoiceItem[];
   catalog: CatalogOption[];
+  /** Vaccine-tab choices, already narrowed to the patient's species. */
+  vaccines: CatalogOption[];
   doctors: Doctor[];
   /** Doctor id → the pet they are with now. */
   busy: Record<string, string>;
@@ -93,7 +96,6 @@ export function VisitForm({
           <TabsTrigger value="vaccines">Vaccines{vaccinations.length > 0 && ` (${vaccinations.length})`}</TabsTrigger>
           <TabsTrigger value="prescriptions">Prescriptions{prescriptions.length > 0 && ` (${prescriptions.length})`}</TabsTrigger>
           <TabsTrigger value="billing">Billing{items.length > 0 && ` (${formatMoney(total)})`}</TabsTrigger>
-          <TabsTrigger value="follow-up">Follow-up</TabsTrigger>
         </TabsList>
 
         <div className="rounded-xl border bg-white p-4">
@@ -116,43 +118,6 @@ export function VisitForm({
             <Field label="Treatment done" error={fieldErrors.treatment_done} htmlFor="treatment_done">
               <Textarea rows={3} placeholder="Injections, cleaning, procedures done today…" {...text("treatment_done")} />
             </Field>
-            <Field label="Notes" error={fieldErrors.notes} htmlFor="notes">
-              <Textarea rows={3} {...text("notes")} />
-            </Field>
-          </TabsContent>
-
-          <TabsContent value="vaccines">
-            <VaccinesTab
-              visitId={visitId}
-              readOnly={!editable}
-              vaccinations={vaccinations}
-              vaccines={catalog.filter((c) => c.type === "vaccine" || c.reminderOptions?.length)}
-              today={today}
-            />
-          </TabsContent>
-
-          <TabsContent value="prescriptions">
-            <PrescriptionsTab
-              visitId={visitId}
-              readOnly={!editable}
-              prescriptions={prescriptions}
-              medications={catalog.filter((c) => c.type === "medication")}
-              allergies={allergies}
-            />
-          </TabsContent>
-
-          <TabsContent value="billing">
-            <BillEditor
-              visitId={visitId}
-              readOnly={!editable}
-              items={items}
-              catalog={catalog}
-              emptyText="Nothing billed yet. Vaccines and prescriptions from the price list are added here when you record them."
-              note="Reception can also add or remove items before the customer pays."
-            />
-          </TabsContent>
-
-          <TabsContent value="follow-up" className="space-y-4">
             <Field label="Come back in (days, optional)" error={fieldErrors.follow_up_days} htmlFor="follow_up_days">
               <div className="flex flex-wrap items-center gap-2">
                 <Input inputMode="numeric" className="w-24" autoComplete="off" {...text("follow_up_days")} />
@@ -191,6 +156,40 @@ export function VisitForm({
                 {...text("owner_advice")}
               />
             </Field>
+            <Field label="Notes" error={fieldErrors.notes} htmlFor="notes">
+              <Textarea rows={3} {...text("notes")} />
+            </Field>
+          </TabsContent>
+
+          <TabsContent value="vaccines">
+            <VaccinesTab
+              visitId={visitId}
+              readOnly={!editable}
+              vaccinations={vaccinations}
+              vaccines={vaccines}
+              today={today}
+            />
+          </TabsContent>
+
+          <TabsContent value="prescriptions">
+            <PrescriptionsTab
+              visitId={visitId}
+              readOnly={!editable}
+              prescriptions={prescriptions}
+              medications={catalog.filter((c) => c.type === "medication")}
+              allergies={allergies}
+            />
+          </TabsContent>
+
+          <TabsContent value="billing">
+            <BillEditor
+              visitId={visitId}
+              readOnly={!editable}
+              items={items}
+              catalog={catalog}
+              emptyText="Nothing billed yet. Vaccines and prescriptions from the price list are added here when you record them."
+              note="Reception can also add or remove items before the customer pays."
+            />
           </TabsContent>
         </div>
       </Tabs>

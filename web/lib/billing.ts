@@ -63,6 +63,8 @@ export const catalogItemSchema = z
       .refine((v) => v === "" || /^\d+(\.\d{1,2})?$/.test(v), "The cost must be an amount like 12 or 12.50.")
       .refine((v) => v === "" || Number(v) <= 100_000, "The cost is too large."),
     unit: z.string().trim().max(30, "Keep the unit under 30 characters."),
+    /** Which animal the item is for; "" means both. */
+    species: z.enum(["", "dog", "cat"]),
     validDays: z
       .string()
       .trim()
@@ -81,6 +83,7 @@ export function catalogRow(input: z.output<typeof catalogItemSchema>) {
     type: input.type,
     price: input.price,
     unit: input.unit || null,
+    species: input.species || null,
     vaccine_valid_days: input.type === "vaccine" && input.validDays ? Number(input.validDays) : null,
   };
 }

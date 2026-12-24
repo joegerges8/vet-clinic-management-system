@@ -26,6 +26,8 @@ export type CatalogRow = {
   vaccine_valid_days: number | null;
   active: boolean;
   barcode: string | null;
+  /** "dog" or "cat"; null: for both. */
+  species: string | null;
   /** Latest cost (what the clinic pays), or null when none was entered. */
   cost: number | null;
 };
@@ -115,7 +117,10 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
                   {i.name} {!i.active && <Badge variant="outline">Deactivated</Badge>}
                   {i.barcode && <span className="block text-xs font-normal text-muted-foreground tabular-nums">{i.barcode}</span>}
                 </td>
-                <td className="px-4 py-2">{TYPE_NAME[i.type]}</td>
+                <td className="px-4 py-2">
+                  {TYPE_NAME[i.type]}
+                  {i.species && <span className="text-muted-foreground"> · {i.species === "dog" ? "Dogs" : "Cats"} only</span>}
+                </td>
                 <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.price)}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{i.cost === null ? "—" : formatMoney(i.cost)}</td>
                 <td className={"px-4 py-2 text-right tabular-nums " + (i.cost !== null && i.cost > i.price ? "text-destructive" : "")}>
@@ -174,6 +179,7 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
     price: item ? item.price.toFixed(2) : "",
     cost: item?.cost != null ? item.cost.toFixed(2) : "",
     unit: item?.unit ?? "",
+    species: item?.species === "dog" || item?.species === "cat" ? item.species : "",
     validDays: item?.vaccine_valid_days?.toString() ?? "",
   });
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
@@ -254,6 +260,19 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
               <p id="item-margin" className="flex h-9 items-center justify-end px-3 text-sm tabular-nums text-muted-foreground">
                 {marginText(values.price, values.cost)}
               </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="item-species">For</Label>
+              <select
+                id="item-species"
+                className={SELECT_CLASS}
+                value={values.species}
+                onChange={(e) => set("species", e.target.value as CatalogItemInput["species"])}
+              >
+                <option value="">Dogs and cats</option>
+                <option value="dog">Dogs only</option>
+                <option value="cat">Cats only</option>
+              </select>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="item-unit">Unit (optional)</Label>
