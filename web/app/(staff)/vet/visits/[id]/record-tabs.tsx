@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDate, formatMoney } from "@/lib/format";
 import { SELECT_CLASS } from "@/lib/utils";
-import { addDays, ROUTES, type CatalogOption } from "@/lib/vet";
+import { addDays, addMonthsDays, reminderPeriod, ROUTES, type CatalogOption, type ReminderOption } from "@/lib/vet";
 
 import {
   addPrescription,
@@ -60,6 +60,8 @@ export type VisitVaccination = {
   vaccine_name: string;
   date_given: string;
   next_due_date: string | null;
+  /** The vaccine the reminder is for, when not the same one (PCH -> PCHR). */
+  next_vaccine_name?: string | null;
   batch_no: string | null;
 };
 
@@ -80,15 +82,26 @@ export function VaccinesTab({
   const [vaccineId, setVaccineId] = useState("");
   const [dateGiven, setDateGiven] = useState(today);
   const [nextDue, setNextDue] = useState("");
+  const [scheduleId, setScheduleId] = useState("");
   const [batchNo, setBatchNo] = useState("");
   const [addToBill, setAddToBill] = useState(true);
 
   const chosen = vaccines.find((v) => v.id === vaccineId);
+  const options = chosen?.reminderOptions ?? [];
+  const option = options.find((o) => o.id === scheduleId);
 
-  /** Next due = date given + the vaccine's validity; the vet can change it afterwards. */
-  function suggest(id: string, given: string) {
-    const days = vaccines.find((v) => v.id === id)?.validDays;
-    setNextDue(given && days ? addDays(given, days) : "");
+  /**
+   * Next due = date given + the chosen "remind after" period (or the vaccine's validity when it has
+   * no schedule); the vet can change the date afterwards. One choice only: picked for the vet.
+   */
+  function suggest(id: string, given: string, pick: string) {
+    const item = vaccines.find((v) => v.id === id);
+    const opts = item?.reminderOptions ?? [];
+    const o = opts.find((x) => x.id === pick) ?? (opts.length === 1 ? opts[0] : undefined);
+    setScheduleId(o?.id ?? "");
+    if (!given) setNextDue("");
+    else if (o) setNextDue(addMonthsDays(given, o.months, o.days));
+    else setNextDue(!opts.length && item?.validDays ? addDays(given, item.validDays) : "");
   }
 
   function add() {
@@ -96,12 +109,17 @@ export function VaccinesTab({
       toast.error("Choose a vaccine.");
       return;
     }
+    if (options.length && !option) {
+      toast.error("Choose when to remind the client.");
+      return;
+    }
     run(
-      () => addVaccination(visitId, { catalogItemId: vaccineId, dateGiven, nextDueDate: nextDue, batchNo, addToBill }),
+      () => addVaccination(visitId, { catalogItemId: vaccineId, dateGiven, nextDueDate: nextDue, scheduleId, batchNo, addToBill }),
       addToBill ? `${chosen?.name} recorded and added to the bill.` : `${chosen?.name} recorded.`,
       () => {
         setVaccineId("");
         setNextDue("");
+        setScheduleId("");
         setBatchNo("");
         setDateGiven(today);
       },
@@ -121,6 +139,7 @@ export function VaccinesTab({
                 <div className="text-xs text-muted-foreground">
                   Given {formatDate(v.date_given)}
                   {v.batch_no && ` · batch ${v.batch_no}`} · next due {v.next_due_date ? formatDate(v.next_due_date) : "—"}
+                  {v.next_due_date && v.next_vaccine_name && ` (${v.next_vaccine_name})`}
                 </div>
               </div>
               {!readOnly && (
@@ -150,7 +169,7 @@ export function VaccinesTab({
               value={vaccineId}
               onChange={(e) => {
                 setVaccineId(e.target.value);
-                suggest(e.target.value, dateGiven);
+                suggest(e.target.value, dateGiven, "");
               }}
             >
               <option value="">Choose from the price list…</option>
@@ -161,6 +180,14 @@ export function VaccinesTab({
               ))}
             </select>
           </div>
+          {options.length > 0 && (
+            <ReminderChoice
+              options={options}
+              itemName={chosen?.name ?? ""}
+              value={scheduleId}
+              onChange={(id) => suggest(vaccineId, dateGiven, id)}
+            />
+          )}
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="vacc-given">Date given</Label>
@@ -172,7 +199,7 @@ export function VaccinesTab({
                 value={dateGiven}
                 onChange={(e) => {
                   setDateGiven(e.target.value);
-                  suggest(vaccineId, e.target.value);
+                  suggest(vaccineId, e.target.value, scheduleId);
                 }}
               />
             </div>
@@ -196,6 +223,47 @@ export function VaccinesTab({
           </div>
         </fieldset>
       )}
+    </div>
+  );
+}
+
+/** "Remind the client after": one button per choice in the clinic's schedule. */
+function ReminderChoice({
+  options,
+  itemName,
+  value,
+  onChange,
+}: {
+  options: ReminderOption[];
+  itemName: string;
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="space-y-1.5" role="radiogroup" aria-label="Remind the client after">
+      <div className="text-sm font-medium">
+        Remind the client after{options.length > 1 && <span className="font-normal text-muted-foreground"> (choose one)</span>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => {
+          const selected = o.id === value;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange(o.id)}
+              className={
+                "rounded-lg border px-3 py-1.5 text-sm transition-colors " +
+                (selected ? "border-teal-700 bg-teal-700 text-white" : "bg-white hover:bg-zinc-100")
+              }
+            >
+              {reminderPeriod(o)} · {o.nextName ?? itemName}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -75,6 +75,9 @@ export type PetVaccination = {
   catalog_item_id: string | null;
   date_given: string;
   next_due_date: string | null;
+  /** The vaccine due next, when not the same one (PCH -> PCHR). */
+  next_catalog_item_id?: string | null;
+  next_vaccine_name?: string | null;
   visit_id: string | null;
 };
 
@@ -99,6 +102,9 @@ export function VaccineStatus({
     if (!latest.has(key)) latest.set(key, v);
   }
   const soon = addDays(today, 30);
+  /** PCH asked for PCHR next: once PCHR is given, PCH is no longer due. */
+  const followedUp = (v: PetVaccination) =>
+    !!v.next_catalog_item_id && (latest.get(v.next_catalog_item_id)?.date_given ?? "") >= v.date_given;
 
   return (
     <section className="space-y-2 rounded-xl border bg-white p-4">
@@ -121,8 +127,9 @@ export function VaccineStatus({
           </thead>
           <tbody className="divide-y">
             {[...latest.values()].map((v) => {
-              const overdue = v.next_due_date !== null && v.next_due_date < today;
-              const dueSoon = !overdue && v.next_due_date !== null && v.next_due_date <= soon;
+              const done = followedUp(v);
+              const overdue = !done && v.next_due_date !== null && v.next_due_date < today;
+              const dueSoon = !done && !overdue && v.next_due_date !== null && v.next_due_date <= soon;
               return (
                 <tr key={v.id}>
                   <td className="py-1.5 pr-2">
@@ -133,7 +140,16 @@ export function VaccineStatus({
                   <td
                     className={`py-1.5 whitespace-nowrap ${overdue ? "font-semibold text-red-700" : dueSoon ? "font-medium text-amber-700" : ""}`}
                   >
-                    {v.next_due_date ? formatDate(v.next_due_date) : "—"}
+                    {done ? (
+                      <span className="text-muted-foreground">{v.next_vaccine_name} given</span>
+                    ) : (
+                      <>
+                        {v.next_due_date ? formatDate(v.next_due_date) : "—"}
+                        {v.next_due_date && v.next_vaccine_name && (
+                          <span className="ml-1 text-xs text-muted-foreground">{v.next_vaccine_name}</span>
+                        )}
+                      </>
+                    )}
                     {overdue && <span className="ml-1 text-xs">overdue</span>}
                     {dueSoon && <span className="ml-1 text-xs">soon</span>}
                   </td>

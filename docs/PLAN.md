@@ -66,8 +66,8 @@ What the database already does by itself:
 - **Totals**: `visit_balance` view gives total, paid and balance per visit.
 - **Status timestamps**: arrival, consultation start, ready, closed are stamped automatically.
 - **Closed visits are locked**: medical and billing records cannot change after closing (admin excepted), and every change is in the audit log.
-- **Vaccines**: next due date is filled from the catalog's `vaccine_valid_days`.
-- **Reminders**: booking an appointment queues a confirmation and a 24-hour reminder; a vaccination queues a reminder 7 days before the due date at 10:00 Beirut time. Rescheduling or cancelling updates the queue. Every customer gets reminders (`whatsapp_opt_in` defaults to true; set it to false for a customer who asks to stop).
+- **Vaccines**: the vet picks "remind the client after" from the clinic's schedule (`vaccine_schedules`: e.g. PCH → PCHR in 1 month, deworming 15 days / 1 / 3 months), which sets the next due date and the vaccine the reminder names; items without a schedule fall back to the catalog's `vaccine_valid_days`.
+- **Reminders**: booking an appointment queues a confirmation (no 24-hour reminder: the clinic chose not to send one); a vaccination queues a reminder 3 days before the due date at 10:00 Beirut time. Rescheduling or cancelling updates the queue. Every customer gets reminders (`whatsapp_opt_in` defaults to true; set it to false for a customer who asks to stop).
 - **Access**: RLS policies per role. Reception cannot write medical records; vets cannot take payments; only admins delete. Vets can also create and edit customers and pets and open visits (shared `/customers` pages).
 
 All times are stored in UTC (`timestamptz`) and displayed in Beirut time.
@@ -93,7 +93,7 @@ All times are stored in UTC (`timestamptz`) and displayed in Beirut time.
 - Staff accounts and roles, audit log
 
 **Automation**
-- WhatsApp: booking confirmation, 24h appointment reminder, vaccine-due reminder
+- WhatsApp: booking confirmation, vaccine-due reminder (3 days before)
 - Customer replies (confirm / reschedule) update the appointment (phase 7)
 
 ## 5. Roadmap (solo, part-time)

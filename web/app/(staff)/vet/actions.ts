@@ -8,6 +8,7 @@ import { todayInBeirut } from "@/lib/pet";
 import { addBillLine, editableVisit } from "@/lib/bill";
 import { createClient } from "@/lib/supabase/server";
 import {
+  addMonthsDays,
   consultationRow,
   consultationSchema,
   pastVaccinationSchema,
@@ -209,7 +210,26 @@ export async function addVaccination(visitId: string, input: VaccinationInput): 
     .select("name, type, active")
     .eq("id", v.catalogItemId)
     .maybeSingle();
-  if (!vaccine || vaccine.type !== "vaccine" || !vaccine.active) return { error: "Choose a vaccine from the price list." };
+  const { data: schedules } = await supabase
+    .from("vaccine_schedules")
+    .select("id, months, days, next_catalog_item_id, next:catalog_items!vaccine_schedules_next_catalog_item_id_fkey(name)")
+    .eq("catalog_item_id", v.catalogItemId);
+  // Deworming is a medication, but it has a reminder schedule, so it is given here too.
+  if (!vaccine || !vaccine.active || (vaccine.type !== "vaccine" && !schedules?.length)) {
+    return { error: "Choose a vaccine from the price list." };
+  }
+
+  // The vet must pick when to remind the client when the item has a schedule.
+  let nextDue = v.nextDueDate;
+  let nextItemId: string | null = null;
+  let nextName: string | null = null;
+  if (schedules?.length) {
+    const choice = schedules.find((s) => s.id === v.scheduleId);
+    if (!choice) return { error: "Choose when to remind the client." };
+    nextDue ||= addMonthsDays(v.dateGiven, choice.months, choice.days);
+    nextItemId = choice.next_catalog_item_id;
+    nextName = choice.next?.name ?? null;
+  }
 
   const { error } = await supabase.from("vaccinations").insert({
     visit_id: visitId,
@@ -217,7 +237,9 @@ export async function addVaccination(visitId: string, input: VaccinationInput): 
     catalog_item_id: v.catalogItemId,
     vaccine_name: vaccine.name,
     date_given: v.dateGiven,
-    next_due_date: v.nextDueDate || null, // empty: the database fills it from the price list
+    next_due_date: nextDue || null, // empty: the database fills it from the price list
+    next_catalog_item_id: nextItemId,
+    next_vaccine_name: nextName,
     batch_no: v.batchNo || null,
   });
   if (error) {

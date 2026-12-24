@@ -160,6 +160,7 @@ export type Database = {
       catalog_items: {
         Row: {
           active: boolean
+          barcode: string | null
           created_at: string
           id: string
           name: string
@@ -173,6 +174,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           active?: boolean
+          barcode?: string | null
           created_at?: string
           id?: string
           name: string
@@ -185,6 +187,7 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          barcode?: string | null
           created_at?: string
           id?: string
           name?: string
@@ -887,6 +890,52 @@ export type Database = {
         }
         Relationships: []
       }
+      vaccine_schedules: {
+        Row: {
+          catalog_item_id: string
+          created_at: string
+          days: number
+          id: string
+          months: number
+          next_catalog_item_id: string | null
+          sort: number
+        }
+        ComputedFields: never
+        Insert: {
+          catalog_item_id: string
+          created_at?: string
+          days?: number
+          id?: string
+          months?: number
+          next_catalog_item_id?: string | null
+          sort?: number
+        }
+        Update: {
+          catalog_item_id?: string
+          created_at?: string
+          days?: number
+          id?: string
+          months?: number
+          next_catalog_item_id?: string | null
+          sort?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vaccine_schedules_catalog_item_id_fkey"
+            columns: ["catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vaccine_schedules_next_catalog_item_id_fkey"
+            columns: ["next_catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vaccinations: {
         Row: {
           batch_no: string | null
@@ -894,7 +943,9 @@ export type Database = {
           created_at: string
           date_given: string
           id: string
+          next_catalog_item_id: string | null
           next_due_date: string | null
+          next_vaccine_name: string | null
           pet_id: string
           vaccine_name: string
           vet_id: string | null
@@ -907,7 +958,9 @@ export type Database = {
           created_at?: string
           date_given?: string
           id?: string
+          next_catalog_item_id?: string | null
           next_due_date?: string | null
+          next_vaccine_name?: string | null
           pet_id: string
           vaccine_name: string
           vet_id?: string | null
@@ -919,7 +972,9 @@ export type Database = {
           created_at?: string
           date_given?: string
           id?: string
+          next_catalog_item_id?: string | null
           next_due_date?: string | null
+          next_vaccine_name?: string | null
           pet_id?: string
           vaccine_name?: string
           vet_id?: string | null
@@ -929,6 +984,13 @@ export type Database = {
           {
             foreignKeyName: "vaccinations_catalog_item_id_fkey"
             columns: ["catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vaccinations_next_catalog_item_id_fkey"
+            columns: ["next_catalog_item_id"]
             isOneToOne: false
             referencedRelation: "catalog_items"
             referencedColumns: ["id"]

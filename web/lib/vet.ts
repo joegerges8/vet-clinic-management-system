@@ -6,6 +6,33 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
+/** "YYYY-MM-DD" plus months then days; 31 Jan + 1 month = 28/29 Feb (like Postgres). */
+export function addMonthsDays(date: string, months: number, days: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+  const base = new Date(Date.UTC(y, m - 1 + months, Math.min(d, lastDay)));
+  return addDays(base.toISOString().slice(0, 10), days);
+}
+
+/** One "remind after" choice for a vaccine (from vaccine_schedules). */
+export type ReminderOption = {
+  id: string;
+  months: number;
+  days: number;
+  /** The vaccine the reminder is for; null = the same one again. */
+  nextItemId: string | null;
+  nextName: string | null;
+};
+
+/** "15 days", "1 month", "1 year", "3 months". */
+export function reminderPeriod(o: { months: number; days: number }): string {
+  const parts: string[] = [];
+  if (o.months && o.months % 12 === 0) parts.push(o.months === 12 ? "1 year" : `${o.months / 12} years`);
+  else if (o.months) parts.push(o.months === 1 ? "1 month" : `${o.months} months`);
+  if (o.days) parts.push(o.days === 1 ? "1 day" : `${o.days} days`);
+  return parts.join(" ");
+}
+
 const text = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters.`);
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -110,6 +137,8 @@ export const vaccinationSchema = z
     catalogItemId: uuid,
     dateGiven: dateUpTo("date given"),
     nextDueDate: optionalDate,
+    /** The "remind after" choice; required when the item has a schedule (checked on the server). */
+    scheduleId: z.string().refine((v) => v === "" || uuid.safeParse(v).success, "Unknown reminder choice."),
     batchNo: text(60),
     addToBill: z.boolean(),
   })
@@ -171,6 +200,10 @@ export type CatalogOption = {
   price: number;
   unit: string | null;
   validDays: number | null;
+  /** "Remind after" choices; an item with some is shown in the Vaccines tab even if it is not a vaccine. */
+  reminderOptions?: ReminderOption[];
+  /** From the old POS; a scan or a typed code finds the item. */
+  barcode?: string | null;
 };
 
 export const ITEM_TYPE_LABEL: Record<CatalogOption["type"], string> = {

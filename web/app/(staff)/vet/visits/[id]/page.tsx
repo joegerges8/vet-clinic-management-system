@@ -4,12 +4,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { fetchAll } from "@/lib/fetch-all";
 import { formatDate, formatPhone, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
 import { loadDoctors } from "@/lib/board";
 import { createClient } from "@/lib/supabase/server";
-import { consultationToInput, type CatalogOption } from "@/lib/vet";
+import { consultationToInput, type CatalogOption, type ReminderOption } from "@/lib/vet";
 import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
 
 import { PetCard, Timeline, VaccineStatus, type HistoryVisit } from "./patient-panel";
@@ -43,6 +44,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
     { data: petVaccinations },
     doctors,
     { data: treating },
+    { data: schedules },
   ] = await Promise.all([
       supabase
         .from("consultations")
@@ -59,11 +61,15 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
         .select("id, description, qty, unit_price, discount, line_total")
         .eq("visit_id", id)
         .order("created_at"),
-      supabase
-        .from("catalog_items")
-        .select("id, name, type, price, unit, vaccine_valid_days")
-        .eq("active", true)
-        .order("name"),
+      fetchAll((from, to) =>
+        supabase
+          .from("catalog_items")
+          .select("id, name, type, price, unit, vaccine_valid_days, barcode")
+          .eq("active", true)
+          .order("name")
+          .order("id")
+          .range(from, to),
+      ),
       supabase
         .from("visits")
         .select(
@@ -76,18 +82,29 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
         .limit(50),
       supabase
         .from("vaccinations")
-        .select("id, vaccine_name, catalog_item_id, date_given, next_due_date, visit_id, batch_no")
+        .select("id, vaccine_name, catalog_item_id, date_given, next_due_date, next_catalog_item_id, next_vaccine_name, visit_id, batch_no")
         .eq("pet_id", visit.pet_id)
         .order("date_given", { ascending: false })
         .order("created_at", { ascending: false }),
       loadDoctors(supabase),
       // Which doctors are with a patient now (for the Start buttons: one patient at a time).
       supabase.from("visits").select("doctor_id, pet:pets(name)").eq("status", "in_consultation"),
+      // "Remind after" choices per item (PCH: 1 month, PCHR; deworming: 15 days, 1 or 3 months...).
+      supabase
+        .from("vaccine_schedules")
+        .select("id, catalog_item_id, months, days, next_catalog_item_id, next:catalog_items!vaccine_schedules_next_catalog_item_id_fkey(name)")
+        .order("sort"),
     ]);
   const busy: Record<string, string> = {};
   for (const t of treating ?? []) if (t.doctor_id) busy[t.doctor_id] = t.pet?.name ?? "a patient";
 
   const today = todayInBeirut();
+  const optionsByItem = new Map<string, ReminderOption[]>();
+  for (const s of schedules ?? []) {
+    const list = optionsByItem.get(s.catalog_item_id) ?? [];
+    list.push({ id: s.id, months: s.months, days: s.days, nextItemId: s.next_catalog_item_id, nextName: s.next?.name ?? null });
+    optionsByItem.set(s.catalog_item_id, list);
+  }
   const catalog: CatalogOption[] = (catalogRows ?? []).map((c) => ({
     id: c.id,
     name: c.name,
@@ -95,6 +112,8 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
     price: c.price,
     unit: c.unit,
     validDays: c.vaccine_valid_days,
+    reminderOptions: optionsByItem.get(c.id),
+    barcode: c.barcode,
   }));
 
   const pastVisits: HistoryVisit[] = (history ?? []).map((v) => ({

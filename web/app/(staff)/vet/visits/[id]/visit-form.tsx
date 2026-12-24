@@ -126,7 +126,7 @@ export function VisitForm({
               visitId={visitId}
               readOnly={!editable}
               vaccinations={vaccinations}
-              vaccines={catalog.filter((c) => c.type === "vaccine")}
+              vaccines={catalog.filter((c) => c.type === "vaccine" || c.reminderOptions?.length)}
               today={today}
             />
           </TabsContent>
