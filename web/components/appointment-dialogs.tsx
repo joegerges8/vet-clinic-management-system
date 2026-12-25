@@ -160,7 +160,7 @@ export function BookingDialog({
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>Book an appointment</DialogTitle>
-            <DialogDescription>The customer gets a WhatsApp confirmation and a reminder the day before (from Phase 6).</DialogDescription>
+            <DialogDescription>Choose the pet, the doctor and the time.</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-1.5">
@@ -431,7 +431,7 @@ export function AppointmentDialog({
 
         {mode === "cancel" && (
           <div className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-950">
-            <p>Cancel this appointment? The reminders for it are cancelled too.</p>
+            <p>Cancel this appointment?</p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setMode("view")} disabled={pending}>
                 Keep it

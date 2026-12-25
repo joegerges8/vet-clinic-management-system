@@ -8,13 +8,20 @@
 //                     only send to the numbers in WA_TEST_NUMBERS.
 //   WA_TEST_NUMBERS   comma separated, as stored on the customer: +96171123456,+96103123456
 //   WA_LANG           template language code, default "en"
-//   WA_API_VERSION    Graph API version, default "v23.0"
-//   WA_TEMPLATE_CONFIRMATION / WA_TEMPLATE_APPT_24H / WA_TEMPLATE_VACCINE_DUE
+//   WA_API_VERSION    Graph API version, default "v25.0"
+//   WA_TEMPLATE_VACCINE_DUE / WA_TEMPLATE_DEWORMING_DUE
 //                     template names, if different from the defaults below
+//
+// Templates (WhatsApp Manager, category Utility, language English). The clinic's name and
+// phone are written in the template text itself. Each body has the English sentence, then
+// the same sentence in Arabic with its own variables (WhatsApp does not allow one twice):
+//   vaccine_due     English {{1}} first name {{2}} pet {{3}} vaccine {{4}} due date
+//                   Arabic  {{5}} first name {{6}} pet {{7}} vaccine {{8}} due date (in Arabic)
+//   deworming_due   English {{1}} first name {{2}} pet {{3}} due date
+//                   Arabic  {{4}} first name {{5}} pet {{6}} due date (in Arabic)
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const env = (name: string) => Deno.env.get(name)?.trim() ?? "";
-const TZ = "Asia/Beirut";
 const MAX_ATTEMPTS = 3;
 const RETRY_MINUTES = 15;
 
@@ -28,6 +35,7 @@ type Reminder = {
   scheduled_at: string | null;
   vaccine_name: string | null;
   next_due_date: string | null;
+  is_vaccine: boolean;
 };
 
 const json = (body: unknown, status = 200) =>
@@ -57,16 +65,9 @@ Deno.serve(async (req) => {
   }
 
   const lang = env("WA_LANG") || "en";
-  const apiVersion = env("WA_API_VERSION") || "v23.0";
-  const templates: Record<string, string> = {
-    confirmation: env("WA_TEMPLATE_CONFIRMATION") || "appointment_confirmation",
-    appt_24h: env("WA_TEMPLATE_APPT_24H") || "appointment_reminder_24h",
-    vaccine_due: env("WA_TEMPLATE_VACCINE_DUE") || "vaccine_due",
-  };
-
-  const { data: clinic } = await db.from("clinic_settings").select("name, phone").single();
-  const clinicName = clinic?.name || "the clinic";
-  const clinicPhone = clinic?.phone || clinicName;
+  const apiVersion = env("WA_API_VERSION") || "v25.0";
+  const vaccineTemplate = env("WA_TEMPLATE_VACCINE_DUE") || "vaccine_due";
+  const dewormingTemplate = env("WA_TEMPLATE_DEWORMING_DUE") || "deworming_due";
 
   const { data: rows, error } = await db.rpc("claim_due_reminders", {
     p_limit: 50,
@@ -74,12 +75,9 @@ Deno.serve(async (req) => {
   });
   if (error) return json({ error: error.message }, 500);
 
-  const locale = lang.startsWith("ar") ? "ar-LB" : "en-GB";
-  const fmtDate = (iso: string, timeZone = TZ) =>
-    new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone })
-      .format(new Date(iso));
-  const fmtTime = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: TZ })
+  // A date with no time: format it as UTC so it does not shift by a day.
+  const fmtDate = (iso: string, locale: string) =>
+    new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
       .format(new Date(iso));
 
   const result = { sent: 0, retry: 0, failed: 0 };
@@ -87,15 +85,25 @@ Deno.serve(async (req) => {
   for (const r of (rows ?? []) as Reminder[]) {
     const firstName = r.first_name || "there";
     const pet = r.pet_name || "your pet";
+    const firstNameAr = r.first_name || "عزيزنا";
+    const petAr = r.pet_name || "حيوانك الأليف";
+    let template: string;
     let params: string[];
-    if (r.type === "confirmation" || r.type === "appt_24h") {
-      params = [firstName, pet, clinicName, fmtDate(r.scheduled_at!), fmtTime(r.scheduled_at!)];
-    } else if (r.type === "vaccine_due") {
-      // A date with no time: format it as UTC so it does not shift by a day.
-      params = [firstName, pet, r.vaccine_name || "", fmtDate(r.next_due_date!, "UTC"), clinicPhone, clinicName];
+    if (r.type === "vaccine_due" && r.next_due_date) {
+      const due = fmtDate(r.next_due_date, "en-GB");                      // Saturday 9 January
+      const dueAr = fmtDate(r.next_due_date, "ar-LB-u-nu-latn");          // السبت 9 كانون الثاني
+      if (r.is_vaccine) {
+        const vaccine = r.vaccine_name || "";
+        template = vaccineTemplate;
+        params = [firstName, pet, vaccine, due, firstNameAr, petAr, vaccine, dueAr];
+      } else {
+        template = dewormingTemplate;
+        params = [firstName, pet, due, firstNameAr, petAr, dueAr];
+      }
     } else {
+      // Appointment messages are turned off (only vaccine and deworming reminders are sent).
       await db.from("reminders")
-        .update({ status: "cancelled", error: `No template for ${r.type} yet` })
+        .update({ status: "cancelled", error: `Not sent: ${r.type} messages are turned off` })
         .eq("id", r.id);
       continue;
     }
@@ -109,7 +117,7 @@ Deno.serve(async (req) => {
           to: r.phone.replace("+", ""),
           type: "template",
           template: {
-            name: templates[r.type],
+            name: template,
             language: { code: lang },
             components: [{
               type: "body",
@@ -120,7 +128,11 @@ Deno.serve(async (req) => {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error?.message ?? JSON.stringify(data));
+      if (!res.ok) {
+        // Keep Meta's codes: they say why (e.g. 131030 number not allowed, 132001 template missing).
+        const err = data?.error ?? {};
+        throw new Error(`${err.message ?? "Error"} (code ${err.code ?? "?"}${err.error_subcode ? `/${err.error_subcode}` : ""}${err.type ? `, ${err.type}` : ""})${err.error_data?.details ? ` ${err.error_data.details}` : ""}`);
+      }
 
       await db.from("reminders").update({
         status: "sent",
