@@ -70,6 +70,23 @@ export function PaymentPanel({
     });
   }
 
+  /** Close, asking first when money is still owed or was overpaid. */
+  function askClose(print: boolean) {
+    if (balance !== 0) setConfirmOpen(true);
+    else close(print);
+  }
+
+  const prints = (
+    <>
+      <a href={printHref(visitId, "receipt")} target="_blank" rel="noopener" className={linkButton}>
+        <ReceiptTextIcon className="size-4" /> {receiptNo ? "Print receipt" : "Print bill"}
+      </a>
+      <a href={printHref(visitId, "summary")} target="_blank" rel="noopener" className={linkButton}>
+        <FileTextIcon className="size-4" /> Print visit summary
+      </a>
+    </>
+  );
+
   return (
     <div className="space-y-4">
       <dl className="grid grid-cols-3 gap-3 text-center">
@@ -104,33 +121,38 @@ export function PaymentPanel({
         </ul>
       )}
 
-      {canPay && <PaymentForm key={balance} visitId={visitId} balance={balance} />}
-
       {status === "in_consultation" && (
         <p className="text-sm text-muted-foreground">The vet is still with the patient. Payment opens once the vet finishes.</p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-t pt-4">
-        <a href={printHref(visitId, "receipt")} target="_blank" rel="noopener" className={linkButton}>
-          <ReceiptTextIcon className="size-4" /> {receiptNo ? "Print receipt" : "Print bill"}
-        </a>
-        <a href={printHref(visitId, "summary")} target="_blank" rel="noopener" className={linkButton}>
-          <FileTextIcon className="size-4" /> Print visit summary
-        </a>
-        {canClose && (
-          <div className="ml-auto flex gap-2">
-            <Button variant="outline" disabled={pending} onClick={() => (balance !== 0 ? setConfirmOpen(true) : close(false))}>
-              <LockIcon /> Close
-            </Button>
-            <Button disabled={pending} onClick={() => (balance !== 0 ? setConfirmOpen(true) : close(true))}>
-              <PrinterIcon /> {pending ? "Closing…" : "Close and print receipt"}
-            </Button>
-          </div>
-        )}
-        {status === "closed" && receiptNo && (
-          <span className="ml-auto text-sm text-muted-foreground">Closed · receipt {receiptNo}</span>
-        )}
-      </div>
+      {canPay ? (
+        <PaymentForm
+          key={balance}
+          visitId={visitId}
+          balance={balance}
+          status={status}
+          prints={prints}
+          onClose={askClose}
+          closing={pending}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+          {prints}
+          {canClose && (
+            <div className="ml-auto flex gap-2">
+              <Button variant="outline" disabled={pending} onClick={() => askClose(false)}>
+                <LockIcon /> Close
+              </Button>
+              <Button disabled={pending} onClick={() => askClose(true)}>
+                <PrinterIcon /> {pending ? "Closing…" : "Close and print receipt"}
+              </Button>
+            </div>
+          )}
+          {status === "closed" && receiptNo && (
+            <span className="ml-auto text-sm text-muted-foreground">Closed · receipt {receiptNo}</span>
+          )}
+        </div>
+      )}
 
       <Dialog open={confirmOpen} onOpenChange={(next) => !pending && setConfirmOpen(next)}>
         <DialogContent className="sm:max-w-md">
@@ -171,8 +193,26 @@ function Amount({ label, value, className = "" }: { label: string; value: number
   );
 }
 
-/** Amount (balance filled in), method and an optional reference (card slip, transfer number). */
-function PaymentForm({ visitId, balance }: { visitId: string; balance: number }) {
+/**
+ * Amount (balance filled in), method and an optional reference (card slip, Whish reference).
+ * "Take payment and print receipt" records the payment; when it pays the bill off it also closes the
+ * visit and prints the receipt. A part payment is only recorded, so cash and card can be taken in turn.
+ */
+function PaymentForm({
+  visitId,
+  balance,
+  status,
+  prints,
+  onClose,
+  closing,
+}: {
+  visitId: string;
+  balance: number;
+  status: VisitStatus;
+  prints: React.ReactNode;
+  onClose: (print: boolean) => void;
+  closing: boolean;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [amount, setAmount] = useState(balance.toFixed(2));
@@ -183,20 +223,45 @@ function PaymentForm({ visitId, balance }: { visitId: string; balance: number })
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    const value = Number(amount.replace(",", "."));
+    // Pays the rest of the bill: close the visit (if still open) and print the receipt.
+    const paysOff = value > 0 && Math.round(value * 100) >= Math.round(balance * 100);
+    const willClose = paysOff && status === "ready_for_payment";
+    const willPrint = willClose || status === "closed";
+    // Opened during the click (browsers block pop-ups opened later), pointed at the receipt after.
+    const tab = willPrint ? window.open("", "_blank") : null;
     startTransition(async () => {
       const result = await takePayment(visitId, { amount, method, reference: method === "cash" ? "" : reference });
       if ("error" in result) {
+        tab?.close();
         setError(result.error);
         return;
       }
-      toast.success(`${formatMoney(Number(amount.replace(",", ".")))} ${PAYMENT_METHOD_LABEL[method].toLowerCase()} received.`);
+      const paidText = `${formatMoney(value)} ${PAYMENT_METHOD_LABEL[method].toLowerCase()} received.`;
+      if (willClose) {
+        const closed = await closeVisit(visitId);
+        if ("error" in closed) {
+          tab?.close();
+          toast.error(`${paidText} The visit could not be closed: ${closed.error}`);
+          router.refresh();
+          return;
+        }
+        toast.success(closed.receiptNo ? `${paidText} Visit closed. Receipt ${closed.receiptNo}.` : `${paidText} Visit closed.`);
+      } else if (!paysOff) {
+        toast.success(`${paidText} ${formatMoney(balance - value)} still to pay.`);
+      } else {
+        toast.success(paidText);
+      }
+      if (tab) tab.location.href = printHref(visitId, "receipt", { autoPrint: true });
       router.refresh();
     });
   }
 
+  const busy = pending || closing;
+
   return (
     <form onSubmit={submit} className="space-y-3 rounded-lg border bg-zinc-50/60 p-3">
-      <fieldset disabled={pending} className="flex flex-wrap items-end gap-3">
+      <fieldset disabled={busy} className="flex flex-wrap items-end gap-3">
         <legend className="mb-2 text-sm font-medium">Take a payment</legend>
         <div className="w-32 space-y-1.5">
           <Label htmlFor="pay-amount">Amount (USD)</Label>
@@ -234,21 +299,35 @@ function PaymentForm({ visitId, balance }: { visitId: string; balance: number })
             <Input
               id="pay-ref"
               className="bg-white"
-              placeholder={method === "card" ? "Slip number" : "Transfer number"}
+              placeholder={method === "card" ? "Slip number" : method === "transfer" ? "Whish reference" : "Reference"}
               value={reference}
               maxLength={100}
               onChange={(e) => setReference(e.target.value)}
             />
           </div>
         )}
-        <Button type="submit">{pending ? "Saving…" : "Take payment"}</Button>
       </fieldset>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
-      <p className="text-xs text-muted-foreground">Part payments are fine: take cash and card separately.</p>
+      <p className="text-xs text-muted-foreground">
+        Part payments are fine: take cash and card separately. The receipt prints once the bill is paid.
+      </p>
+      <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+        {prints}
+        <div className="ml-auto flex gap-2">
+          {status === "ready_for_payment" && (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => onClose(false)}>
+              <LockIcon /> Close
+            </Button>
+          )}
+          <Button type="submit" disabled={busy}>
+            <PrinterIcon /> {pending ? "Saving…" : closing ? "Closing…" : "Take payment and print receipt"}
+          </Button>
+        </div>
+      </div>
     </form>
   );
 }

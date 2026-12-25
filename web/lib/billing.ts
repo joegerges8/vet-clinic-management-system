@@ -10,7 +10,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = ["cash", "card", "transfer", "ot
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   cash: "Cash",
   card: "Card",
-  transfer: "Transfer",
+  transfer: "Whish",
   other: "Other",
 };
 

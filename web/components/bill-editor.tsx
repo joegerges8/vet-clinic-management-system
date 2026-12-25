@@ -2,7 +2,7 @@
 
 import { CheckIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { addInvoiceItem, removeInvoiceItem, updateInvoiceItem, type BillResult } from "@/app/bill-actions";
@@ -122,6 +122,43 @@ export function BillEditor({
     if (pick) add(pick.id, Number(qty.replace(",", ".")));
     else toast.error(matches.length ? "Several items match: choose one from the list." : "No item on the price list matches.");
   }
+
+  // A barcode scanner types like a keyboard. When the cursor is not in a text box, catch the
+  // fast run of keys it sends (ending in Enter) anywhere on the page and add the scanned item.
+  const scanRef = useRef({ catalog, qty, pending, add: (id: string, q: number) => add(id, q) });
+  useEffect(() => {
+    scanRef.current = { catalog, qty, pending, add: (id: string, q: number) => add(id, q) };
+  });
+  useEffect(() => {
+    if (readOnly) return;
+    let buffer = "";
+    let last = 0;
+    function onKeyDown(e: KeyboardEvent) {
+      const t = e.target as HTMLElement | null;
+      // Text boxes handle their own typing (the item box adds on Enter itself).
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const now = Date.now();
+      // Scanners send keys a few ms apart; a pause means a person is typing, so start again.
+      if (now - last > 80) buffer = "";
+      last = now;
+      if (e.key === "Enter") {
+        const code = buffer.trim().toLowerCase();
+        buffer = "";
+        if (code.length < 3) return;
+        e.preventDefault();
+        const { catalog: list, qty: q, pending: busy, add: addItem } = scanRef.current;
+        if (busy) return;
+        const item = list.find((c) => c.barcode?.toLowerCase() === code);
+        if (item) addItem(item.id, Number(q.replace(",", ".")) || 1);
+        else toast.error(`No item on the price list has the barcode ${code}.`);
+        return;
+      }
+      if (e.key.length === 1) buffer += e.key;
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [readOnly]);
 
   function add(id: string, quantity: number) {
     const item = catalog.find((c) => c.id === id);
