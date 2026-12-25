@@ -35,6 +35,8 @@ export type CatalogRow = {
   price_group: string | null;
   min_kg: number | null;
   max_kg: number | null;
+  /** Dosed by weight: one unit per this many kg. */
+  kg_per_unit: number | null;
 };
 
 const TYPES: ItemType[] = ["service", "vaccine", "medication", "product"];
@@ -133,6 +135,11 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
                       By weight: {i.price_group}, {bandRange({ minKg: i.min_kg, maxKg: i.max_kg })}
                     </span>
                   )}
+                  {i.kg_per_unit && (
+                    <span className="block text-xs text-muted-foreground">
+                      1 {i.unit || "unit"} per {Number(i.kg_per_unit)} kg
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.price)}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{i.cost === null ? "—" : formatMoney(i.cost)}</td>
@@ -197,6 +204,7 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
     priceGroup: item?.price_group ?? "",
     minKg: item?.min_kg?.toString() ?? "",
     maxKg: item?.max_kg?.toString() ?? "",
+    kgPerUnit: item?.kg_per_unit?.toString() ?? "",
   });
   const [byWeight, setByWeight] = useState(!!item?.price_group);
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
@@ -291,6 +299,17 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
                 <option value="dog">Dogs only</option>
                 <option value="cat">Cats only</option>
               </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="item-perkg">1 {values.unit.trim() || "unit"} per (kg)</Label>
+              <Input
+                id="item-perkg"
+                inputMode="decimal"
+                placeholder="any weight"
+                value={values.kgPerUnit}
+                aria-invalid={invalid("kgPerUnit")}
+                onChange={(e) => set("kgPerUnit", e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="item-unit">Unit (optional)</Label>

@@ -82,6 +82,8 @@ export const catalogItemSchema = z
     /** The band is for weights over minKg and up to maxKg; either may be empty. */
     minKg: kg("The weight from"),
     maxKg: kg("The weight up to"),
+    /** Dosed by weight: one unit per this many kg (rounded up); "" for one unit at any weight. */
+    kgPerUnit: kg("The kg per unit").refine((v) => v === "" || Number(v) > 0, "The kg per unit must be more than 0."),
   })
   .refine((v) => v.priceGroup !== "" || (v.minKg === "" && v.maxKg === ""), {
     path: ["priceGroup"],
@@ -109,6 +111,7 @@ export function catalogRow(input: z.output<typeof catalogItemSchema>) {
     price_group: input.priceGroup || null,
     min_kg: input.priceGroup && input.minKg ? Number(input.minKg) : null,
     max_kg: input.priceGroup && input.maxKg ? Number(input.maxKg) : null,
+    kg_per_unit: input.kgPerUnit ? Number(input.kgPerUnit) : null,
   };
 }
 

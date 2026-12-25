@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDate, formatMoney } from "@/lib/format";
 import { SELECT_CLASS } from "@/lib/utils";
+import { formatKg, unitsForWeight } from "@/lib/weight-pricing";
 import {
   addDays,
   addMonthsDays,
@@ -102,12 +103,15 @@ export function VaccinesTab({
   vaccinations,
   vaccines,
   today,
+  weightKg,
 }: {
   visitId: string;
   readOnly: boolean;
   vaccinations: VisitVaccination[];
   vaccines: CatalogOption[];
   today: string;
+  /** Latest weight, for pills dosed by weight (deworming dog pill: 1 per 10 kg). */
+  weightKg: number | null;
 }) {
   const { pending, run } = useRecordAction();
   const parasite = vaccines.filter((v) => isParasiteControl(v.name));
@@ -160,6 +164,7 @@ export function VaccinesTab({
           visitId={visitId}
           today={today}
           items={shots}
+          weightKg={weightKg}
           idPrefix="vacc"
           title="Give a vaccine"
           itemLabel="Vaccine"
@@ -171,6 +176,7 @@ export function VaccinesTab({
           visitId={visitId}
           today={today}
           items={parasite}
+          weightKg={weightKg}
           idPrefix="para"
           title="Deworming, ticks and fleas"
           itemLabel="Treatment"
@@ -191,6 +197,7 @@ function GiveForm({
   visitId,
   today,
   items: vaccines,
+  weightKg,
   idPrefix,
   title,
   itemLabel,
@@ -199,6 +206,7 @@ function GiveForm({
   visitId: string;
   today: string;
   items: CatalogOption[];
+  weightKg: number | null;
   idPrefix: string;
   title: string;
   itemLabel: string;
@@ -211,8 +219,15 @@ function GiveForm({
   const [scheduleId, setScheduleId] = useState("");
   const [batchNo, setBatchNo] = useState("");
   const [addToBill, setAddToBill] = useState(true);
+  // Quantity typed by the vet; null: the one worked out from the weight.
+  const [qtyEdit, setQtyEdit] = useState<string | null>(null);
 
   const chosen = vaccines.find((v) => v.id === vaccineId);
+  const perKg = chosen?.kgPerUnit ?? null;
+  const autoQty = perKg && weightKg ? unitsForWeight(perKg, weightKg) : 1;
+  const qtyText = qtyEdit ?? String(autoQty);
+  const billQty = Number(qtyText.replace(",", "."));
+  const unitName = chosen?.unit || "unit";
   const options = chosen?.reminderOptions ?? [];
   const option = options.find((o) => o.id === scheduleId);
 
@@ -244,6 +259,10 @@ function GiveForm({
       toast.error("Choose when to remind the client.");
       return;
     }
+    if (addToBill && !(billQty > 0)) {
+      toast.error("The number to bill must be more than 0.");
+      return;
+    }
     run(
       () =>
         addVaccination(visitId, {
@@ -253,6 +272,7 @@ function GiveForm({
           scheduleId,
           batchNo,
           addToBill,
+          billQty: addToBill ? billQty : undefined,
         }),
       addToBill
         ? `${chosen?.name} recorded and added to the bill.`
@@ -263,6 +283,7 @@ function GiveForm({
         setScheduleId("");
         setBatchNo("");
         setDateGiven(today);
+        setQtyEdit(null);
       },
     );
   }
@@ -281,6 +302,7 @@ function GiveForm({
           value={vaccineId}
           onChange={(e) => {
             setVaccineId(e.target.value);
+            setQtyEdit(null);
             suggest(e.target.value, dateGiven, "");
           }}
         >
@@ -345,8 +367,28 @@ function GiveForm({
             checked={addToBill}
             onChange={(e) => setAddToBill(e.target.checked)}
           />
-          Add to the bill{chosen ? ` (${formatMoney(chosen.price)})` : ""}
+          {chosen && perKg ? "Add to the bill" : `Add to the bill${chosen ? ` (${formatMoney(chosen.price)})` : ""}`}
         </label>
+        {chosen && perKg && addToBill && (
+          <div className="flex flex-1 flex-wrap items-center gap-2 text-sm">
+            <Input
+              aria-label={`Number of ${unitName}s to bill`}
+              inputMode="decimal"
+              className="h-8 w-16 bg-white text-right"
+              value={qtyText}
+              onChange={(e) => setQtyEdit(e.target.value)}
+            />
+            <span>
+              {unitName}(s) × {formatMoney(chosen.price)} ={" "}
+              <span className="font-medium">{billQty > 0 ? formatMoney(billQty * chosen.price) : "—"}</span>
+            </span>
+            <span className={weightKg ? "text-xs text-muted-foreground" : "text-xs text-amber-700"}>
+              {weightKg
+                ? `${formatKg(weightKg)}: 1 ${unitName} per ${Number(perKg)} kg`
+                : `No weight recorded: enter it in the Exam tab (1 ${unitName} per ${Number(perKg)} kg).`}
+            </span>
+          </div>
+        )}
         <Button onClick={add}>
           <PlusIcon /> {pending ? "Saving…" : recordLabel}
         </Button>

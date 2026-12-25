@@ -176,6 +176,7 @@ export function VisitForm({
               vaccinations={vaccinations}
               vaccines={vaccines}
               today={today}
+              weightKg={pricingPatient.weightKg}
             />
           </TabsContent>
 

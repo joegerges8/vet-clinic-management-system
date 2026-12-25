@@ -58,7 +58,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
       fetchAll((from, to) =>
         supabase
           .from("catalog_items")
-          .select("id, name, type, price, unit, vaccine_valid_days, barcode, species, price_group, min_kg, max_kg")
+          .select("id, name, type, price, unit, vaccine_valid_days, barcode, species, price_group, min_kg, max_kg, kg_per_unit")
           .eq("active", true)
           .order("name")
           .order("id")
@@ -111,6 +111,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
     priceGroup: c.price_group,
     minKg: c.min_kg,
     maxKg: c.max_kg,
+    kgPerUnit: c.kg_per_unit,
   }));
   const c = visit.consultation;
   const editable = EDITABLE_STATUSES.includes(visit.status);

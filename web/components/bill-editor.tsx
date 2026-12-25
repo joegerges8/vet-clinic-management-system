@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { cents } from "@/lib/billing";
 import { formatDate, formatMoney } from "@/lib/format";
 import { fitsSpecies, ITEM_TYPE_LABEL, type CatalogOption } from "@/lib/vet";
-import { formatKg, weightPrices, type PricingPatient } from "@/lib/weight-pricing";
+import { formatKg, unitsForWeight, weightPrices, type PricingPatient } from "@/lib/weight-pricing";
 
 /**
  * A visit's bill: its lines, the total, and a form to add price-list items, change a line's
@@ -223,17 +223,20 @@ export function BillEditor({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [readOnly]);
 
-  function add(id: string, quantity: number) {
+  function add(id: string, typed: number) {
     const item = catalog.find((c) => c.id === id);
     if (!item) {
       toast.error("Choose an item from the price list.");
       return;
     }
+    // Pills dosed by weight (1 per 10 kg): the quantity comes from the weight unless one was typed.
+    const byWeight = item.kgPerUnit && patient?.weightKg && typed === 1 ? unitsForWeight(item.kgPerUnit, patient.weightKg) : null;
+    const quantity = byWeight ?? typed;
     if (!(quantity > 0)) {
       toast.error("Quantity must be more than 0.");
       return;
     }
-    run(() => addInvoiceItem(visitId, { catalogItemId: id, qty: quantity }), `${item.name} added.`, () => {
+    run(() => addInvoiceItem(visitId, { catalogItemId: id, qty: quantity }), byWeight ? `${quantity} × ${item.name} added (${formatKg(patient!.weightKg!)}).` : `${item.name} added.`, () => {
       setSearch("");
       setQty("1");
     });

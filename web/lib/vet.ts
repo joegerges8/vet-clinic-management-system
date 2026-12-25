@@ -141,6 +141,8 @@ export const vaccinationSchema = z
     scheduleId: z.string().refine((v) => v === "" || uuid.safeParse(v).success, "Unknown reminder choice."),
     batchNo: text(60),
     addToBill: z.boolean(),
+    /** How many units to bill (pills by weight); 1 when not given. */
+    billQty: z.number().positive("The quantity must be more than 0.").max(1000, "The quantity is too large.").optional(),
   })
   .refine((v) => !v.nextDueDate || v.nextDueDate > v.dateGiven, {
     path: ["nextDueDate"],
@@ -210,6 +212,8 @@ export type CatalogOption = {
   priceGroup?: string | null;
   minKg?: number | null;
   maxKg?: number | null;
+  /** Dosed by weight: one unit per this many kg, rounded up (deworming dog pill: 10). */
+  kgPerUnit?: number | null;
 };
 
 /** Whether an item may be offered for a pet of this species (items for both always are). */

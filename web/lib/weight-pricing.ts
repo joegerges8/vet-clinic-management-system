@@ -87,3 +87,12 @@ export function bandRange(band: Pick<WeightBand, "minKg" | "maxKg">): string {
   if (maxKg == null) return `over ${formatKg(minKg)}`;
   return `${Number(minKg.toFixed(2))}-${formatKg(maxKg)}`;
 }
+
+/**
+ * Units of an item dosed by weight: one per kgPerUnit kg, rounded up to whole units, at least one
+ * (1 pill per 10 kg: 9 kg = 1, 10 kg = 1, 14 kg = 2, 21 kg = 3).
+ */
+export function unitsForWeight(kgPerUnit: number, kg: number): number {
+  // The small margin keeps 20 kg at 2 pills when the division lands a hair above 2.
+  return Math.max(1, Math.ceil(kg / kgPerUnit - 1e-9));
+}

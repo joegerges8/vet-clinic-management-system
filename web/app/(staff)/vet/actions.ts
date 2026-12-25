@@ -248,7 +248,8 @@ export async function addVaccination(visitId: string, input: VaccinationInput): 
   }
 
   if (v.addToBill) {
-    const billError = await addBillLine(supabase, visitId, v.catalogItemId, 1);
+    // Pills dosed by weight come with the quantity the form worked out (the vet can change it there).
+    const billError = await addBillLine(supabase, visitId, v.catalogItemId, v.billQty ?? 1);
     if (billError) return { error: `Vaccine saved, but ${billError.error.charAt(0).toLowerCase()}${billError.error.slice(1)}` };
   }
 

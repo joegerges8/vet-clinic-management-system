@@ -163,6 +163,7 @@ export type Database = {
           barcode: string | null
           created_at: string
           id: string
+          kg_per_unit: number | null
           max_kg: number | null
           min_kg: number | null
           name: string
@@ -181,6 +182,7 @@ export type Database = {
           barcode?: string | null
           created_at?: string
           id?: string
+          kg_per_unit?: number | null
           max_kg?: number | null
           min_kg?: number | null
           name: string
@@ -198,6 +200,7 @@ export type Database = {
           barcode?: string | null
           created_at?: string
           id?: string
+          kg_per_unit?: number | null
           max_kg?: number | null
           min_kg?: number | null
           name?: string
