@@ -143,6 +143,9 @@ export async function loadReport(
   supabase: Client,
   period: { from: string; to: string; fromDay: string; toDay: string },
 ): Promise<Report> {
+  // Monthly expenses (rent, salaries...) of a new month go in on its 1st, before they are counted.
+  const { error: generateError } = await supabase.rpc("generate_recurring_expenses");
+  if (generateError) console.error("generate_recurring_expenses failed", generateError);
   const [visitRows, payments, expenses, costRows, newCustomers, newPets] = await Promise.all([
     allRows<{
       id: string;

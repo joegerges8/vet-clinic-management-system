@@ -1,6 +1,6 @@
 "use client";
 
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon, PlusIcon, RepeatIcon, Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -13,6 +13,7 @@ import { cents } from "@/lib/billing";
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_LABEL,
+  MONTHLY_BY_DEFAULT,
   STAFF_ROLE_LABEL,
   STAFF_ROLES,
   type StaffRole,
@@ -22,7 +23,7 @@ import {
 import { formatDate, formatMoney } from "@/lib/format";
 import { SELECT_CLASS } from "@/lib/utils";
 
-import { addStaffMember, deleteExpense, paySalaries, saveExpense } from "./actions";
+import { addStaffMember, deleteExpense, paySalaries, saveExpense, stopMonthly } from "./actions";
 
 export type StaffMember = {
   id: string;
@@ -42,6 +43,16 @@ export type ExpenseRow = {
   description: string | null;
   amount: number;
   staff_member_id: string | null;
+  recurring_expense_id: string | null;
+};
+
+/** An expense that comes back on the 1st of every month. */
+export type MonthlyExpense = {
+  id: string;
+  category: string;
+  description: string | null;
+  amount: number;
+  staff_member_id: string | null;
 };
 
 const label = (category: string) => EXPENSE_CATEGORY_LABEL[category as ExpenseCategory] ?? category;
@@ -50,18 +61,27 @@ const label = (category: string) => EXPENSE_CATEGORY_LABEL[category as ExpenseCa
 export function ExpensesTable({
   expenses,
   staff,
+  monthly,
   defaultDate,
   maxDate,
 }: {
   expenses: ExpenseRow[];
   staff: StaffMember[];
+  monthly: MonthlyExpense[];
   defaultDate: string;
   maxDate: string;
 }) {
   const router = useRouter();
   const nameOf = new Map(staff.map((s) => [s.id, s.name]));
+  const runningIds = new Set(monthly.map((m) => m.id));
+  const isMonthly = (e: ExpenseRow) => e.recurring_expense_id !== null && runningIds.has(e.recurring_expense_id);
+  /** People with a salary in this month: not ticked again when paying salaries. */
+  const paidIds = new Set(
+    expenses.filter((e) => e.category === "salaries" && e.staff_member_id).map((e) => e.staff_member_id as string),
+  );
+  const monthlyTotal = cents(monthly.reduce((sum, m) => sum + m.amount, 0));
   /** "Staff salaries · Vera" for a salary, else the kind. */
-  const kind = (e: ExpenseRow) =>
+  const kind = (e: { category: string; staff_member_id: string | null }) =>
     e.staff_member_id && nameOf.has(e.staff_member_id)
       ? `${label(e.category)} · ${nameOf.get(e.staff_member_id)}`
       : label(e.category);
@@ -75,7 +95,10 @@ export function ExpensesTable({
   })).filter((c) => c.amount > 0);
 
   function remove(e: ExpenseRow) {
-    if (!confirm(`Delete ${kind(e)} of ${formatMoney(e.amount)} (${formatDate(e.spent_on)})?`)) return;
+    const note = isMonthly(e)
+      ? "\n\nOnly this month's is deleted: it comes back on the 1st of next month. To end it, use Stop under \"Repeats every month\"."
+      : "";
+    if (!confirm(`Delete ${kind(e)} of ${formatMoney(e.amount)} (${formatDate(e.spent_on)})?${note}`)) return;
     startTransition(async () => {
       const result = await deleteExpense(e.id);
       if ("error" in result) {
@@ -83,6 +106,24 @@ export function ExpensesTable({
         return;
       }
       toast.success("Expense deleted.");
+      router.refresh();
+    });
+  }
+
+  function stop(m: MonthlyExpense) {
+    if (
+      !confirm(
+        `Stop ${kind(m)} (${formatMoney(m.amount)} a month)?\n\nThe months already added stay; it is not added again from next month.`,
+      )
+    )
+      return;
+    startTransition(async () => {
+      const result = await stopMonthly(m.id);
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Stopped. It will not be added next month.");
       router.refresh();
     });
   }
@@ -114,6 +155,34 @@ export function ExpensesTable({
         </div>
       </div>
 
+      <div className="rounded-xl border bg-white p-4">
+        <div className="mb-2 flex items-baseline justify-between gap-3">
+          <p className="text-xs text-muted-foreground">
+            Repeats every month · added on the 1st with the same amount until you edit or stop it
+          </p>
+          {monthly.length > 0 && <p className="text-sm font-semibold tabular-nums">{formatMoney(monthlyTotal)} a month</p>}
+        </div>
+        {monthly.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nothing yet. Tick &quot;Repeat every month&quot; when adding rent, salaries or a bill.
+          </p>
+        ) : (
+          <ul className="grid gap-x-6 gap-y-0.5 text-sm sm:grid-cols-2">
+            {monthly.map((m) => (
+              <li key={m.id} className="flex items-center justify-between gap-3">
+                <span className="truncate">{kind(m)}</span>
+                <span className="flex items-center gap-1">
+                  <span className="tabular-nums">{formatMoney(m.amount)}</span>
+                  <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => stop(m)} disabled={pending}>
+                    Stop
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       <div className="flex justify-end">
         <Button onClick={() => setEditing("new")}>
           <PlusIcon /> Add expense
@@ -135,7 +204,14 @@ export function ExpensesTable({
             {expenses.map((e) => (
               <tr key={e.id}>
                 <td className="px-4 py-2">{formatDate(e.spent_on)}</td>
-                <td className="px-4 py-2 font-medium">{kind(e)}</td>
+                <td className="px-4 py-2 font-medium">
+                  {kind(e)}
+                  {isMonthly(e) && (
+                    <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-normal text-primary">
+                      <RepeatIcon className="size-3" /> Monthly
+                    </span>
+                  )}
+                </td>
                 <td className="max-w-72 truncate px-4 py-2 text-muted-foreground">{e.description || "—"}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{formatMoney(e.amount)}</td>
                 <td className="px-4 py-1.5 text-right">
@@ -163,6 +239,8 @@ export function ExpensesTable({
         <ExpenseDialog
           key={editing === "new" ? "new" : editing.id}
           expense={editing === "new" ? null : editing}
+          repeating={editing !== "new" && isMonthly(editing)}
+          paidIds={paidIds}
           staff={staff}
           defaultDate={defaultDate}
           maxDate={maxDate}
@@ -175,12 +253,18 @@ export function ExpensesTable({
 
 function ExpenseDialog({
   expense,
+  repeating,
+  paidIds,
   staff,
   defaultDate,
   maxDate,
   onClose,
 }: {
   expense: ExpenseRow | null;
+  /** The expense being edited comes back every month. */
+  repeating: boolean;
+  /** People already paid a salary in the month shown. */
+  paidIds: Set<string>;
   staff: StaffMember[];
   defaultDate: string;
   maxDate: string;
@@ -194,6 +278,7 @@ function ExpenseDialog({
     description: expense?.description ?? "",
     staffMemberId: expense?.staff_member_id ?? "",
     amount: expense ? expense.amount.toFixed(2) : "",
+    repeat: expense ? repeating : MONTHLY_BY_DEFAULT.includes("electricity"),
   });
   // Paying salaries (a new expense of kind "Staff salaries"): one line per person on the payroll.
   const payroll = staff.filter((s) => s.active);
@@ -202,7 +287,7 @@ function ExpenseDialog({
       payroll.map((s) => [
         s.id,
         {
-          paid: true,
+          paid: !paidIds.has(s.id),
           amount: s.monthly_salary?.toFixed(2) ?? "",
         },
       ]),
@@ -238,6 +323,7 @@ function ExpenseDialog({
         const paid = await paySalaries({
           spentOn: values.spentOn,
           description: values.description,
+          repeat: values.repeat,
           lines: payroll
             .filter((s) => lineOf(salaries, s.id).paid)
             .map((s) => ({
@@ -283,7 +369,12 @@ function ExpenseDialog({
                 id="expense-category"
                 className={SELECT_CLASS}
                 value={values.category}
-                onChange={(e) => set("category", e.target.value as ExpenseCategory)}
+                onChange={(e) => {
+                  const category = e.target.value as ExpenseCategory;
+                  set("category", category);
+                  // A new expense: rent, salaries and bills usually repeat, supplies and repairs do not.
+                  if (!expense) set("repeat", MONTHLY_BY_DEFAULT.includes(category));
+                }}
               >
                 {EXPENSE_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -364,6 +455,9 @@ function ExpenseDialog({
                           <label htmlFor={`pay-${s.id}`} className="min-w-0 flex-1 text-sm">
                             <span className="font-medium">{s.name}</span>{" "}
                             <span className="text-muted-foreground">· {roleLabel(s.role)}</span>
+                            {paidIds.has(s.id) && (
+                              <span className="ml-1 text-xs text-amber-700">· already paid this month</span>
+                            )}
                           </label>
                           <Input
                             aria-label={`Salary of ${s.name}`}
@@ -397,6 +491,25 @@ function ExpenseDialog({
               onChange={(e) => set("description", e.target.value)}
             />
           </div>
+
+          <label className="flex items-start gap-2 rounded-lg border bg-zinc-50 px-3 py-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={values.repeat}
+              onChange={(e) => set("repeat", e.target.checked)}
+            />
+            <span>
+              <span className="font-medium">Repeat every month</span>
+              <span className="block text-xs text-muted-foreground">
+                {expense && repeating
+                  ? "Your changes carry on into the coming months. Untick to stop it after this month."
+                  : payingSalaries
+                    ? "Each salary is added again on the 1st of every month, same amount, until you edit or stop it."
+                    : "Added again on the 1st of every month, same amount, until you edit or stop it."}
+              </span>
+            </span>
+          </label>
 
           {error && (
             <p role="alert" className="text-sm text-destructive">

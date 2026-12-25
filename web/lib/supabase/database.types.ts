@@ -335,6 +335,7 @@ export type Database = {
           created_by: string | null
           description: string | null
           id: string
+          recurring_expense_id: string | null
           spent_on: string
           staff_member_id: string | null
           updated_at: string
@@ -347,6 +348,7 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           id?: string
+          recurring_expense_id?: string | null
           spent_on?: string
           staff_member_id?: string | null
           updated_at?: string
@@ -358,6 +360,7 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           id?: string
+          recurring_expense_id?: string | null
           spent_on?: string
           staff_member_id?: string | null
           updated_at?: string
@@ -368,6 +371,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expenses_recurring_expense_id_fkey"
+            columns: ["recurring_expense_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_expenses"
             referencedColumns: ["id"]
           },
           {
@@ -862,6 +872,51 @@ export type Database = {
           },
         ]
       }
+      recurring_expenses: {
+        Row: {
+          active: boolean
+          amount: number
+          category: string
+          created_at: string
+          description: string | null
+          id: string
+          last_month: string
+          staff_member_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          amount: number
+          category: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          last_month: string
+          staff_member_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          amount?: number
+          category?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          last_month?: string
+          staff_member_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recurring_expenses_staff_member_id_fkey"
+            columns: ["staff_member_id"]
+            isOneToOne: false
+            referencedRelation: "staff_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       staff_members: {
         Row: {
           active: boolean
@@ -1224,6 +1279,7 @@ export type Database = {
         Returns: Database["public"]["Enums"]["user_role"]
       }
       customer_report: { Args: Record<PropertyKey, never>; Returns: Json }
+      generate_recurring_expenses: { Args: Record<PropertyKey, never>; Returns: number }
       has_role: { Args: { roles: string[] }; Returns: boolean }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
       search_owners: {

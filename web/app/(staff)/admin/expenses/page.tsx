@@ -27,15 +27,24 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/admin/e
   const month = isMonth(query.month) && query.month <= thisMonth ? query.month : thisMonth;
 
   const supabase = await createClient();
-  const [{ data, error }, { data: staff, error: staffError }] = await Promise.all([
+  // On the first visit of a new month, the monthly expenses (rent, salaries...) are added on its 1st.
+  const { error: generateError } = await supabase.rpc("generate_recurring_expenses");
+  if (generateError) console.error("generate_recurring_expenses failed", generateError);
+  const [{ data, error }, { data: staff, error: staffError }, { data: monthly, error: monthlyError }] = await Promise.all([
     supabase
       .from("expenses")
-      .select("id, spent_on, category, description, amount, staff_member_id")
+      .select("id, spent_on, category, description, amount, staff_member_id, recurring_expense_id")
       .gte("spent_on", `${month}-01`)
       .lt("spent_on", `${addMonths(month, 1)}-01`)
       .order("spent_on", { ascending: false })
       .order("created_at", { ascending: false }),
     supabase.from("staff_members").select("id, name, role, monthly_salary, active").order("name"),
+    supabase
+      .from("recurring_expenses")
+      .select("id, category, description, amount, staff_member_id")
+      .eq("active", true)
+      .order("category")
+      .order("created_at"),
   ]);
 
   return (
@@ -45,7 +54,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/admin/e
           <h1 className="text-2xl font-medium tracking-[-0.02em]">Expenses</h1>
           <p className="text-sm text-muted-foreground">
             Salaries, rent, electricity, water and other running costs. They are taken off the dashboard&apos;s net profit for
-            their month.
+            their month. Monthly ones are added again on the 1st of every month.
           </p>
         </div>
         <div className="ml-auto flex items-center gap-1">
@@ -70,13 +79,16 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/admin/e
         </div>
       </div>
 
-      {error || staffError ? (
-        <p className="text-sm text-destructive">The expenses could not be loaded: {(error ?? staffError)?.message}</p>
+      {error || staffError || monthlyError ? (
+        <p className="text-sm text-destructive">
+          The expenses could not be loaded: {(error ?? staffError ?? monthlyError)?.message}
+        </p>
       ) : (
         <ExpensesTable
           key={month}
           expenses={data ?? []}
           staff={staff ?? []}
+          monthly={monthly ?? []}
           // New expenses default to today in this month, or the 1st of a past month.
           defaultDate={month === thisMonth ? today : `${month}-01`}
           maxDate={today}

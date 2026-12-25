@@ -24,6 +24,9 @@ export const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
   other: "Other",
 };
 
+/** Kinds that usually come back every month: "Repeat every month" starts ticked for them. */
+export const MONTHLY_BY_DEFAULT: readonly ExpenseCategory[] = ["salaries", "rent", "electricity", "water", "internet_phone"];
+
 export const expenseSchema = z.object({
   spentOn: z
     .string()
@@ -43,6 +46,8 @@ export const expenseSchema = z.object({
     .transform(Number)
     .refine((v) => v > 0, "The amount must be more than 0.")
     .refine((v) => v <= 10_000_000, "The amount is too large."),
+  /** Copy it onto the 1st of every coming month, same amount, until changed or stopped. */
+  repeat: z.boolean(),
 });
 export type ExpenseInput = z.input<typeof expenseSchema>;
 
@@ -95,5 +100,7 @@ export const salaryPaymentSchema = z.object({
     .array(z.object({ staffMemberId: z.uuid(), amount: salaryText }))
     .min(1, "Tick at least one person to pay.")
     .max(100),
+  /** Pay the same salaries on the 1st of every coming month. */
+  repeat: z.boolean(),
 });
 export type SalaryPaymentInput = z.input<typeof salaryPaymentSchema>;
