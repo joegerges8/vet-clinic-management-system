@@ -10,7 +10,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDate, formatMoney } from "@/lib/format";
 import { SELECT_CLASS } from "@/lib/utils";
-import { addDays, addMonthsDays, reminderPeriod, ROUTES, type CatalogOption, type ReminderOption } from "@/lib/vet";
+import {
+  addDays,
+  addMonthsDays,
+  reminderPeriod,
+  ROUTES,
+  type CatalogOption,
+  type ReminderOption,
+} from "@/lib/vet";
 
 import {
   addPrescription,
@@ -24,7 +31,11 @@ import {
 function useRecordAction() {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  function run(action: () => Promise<ActionResult>, success?: string, onDone?: () => void) {
+  function run(
+    action: () => Promise<ActionResult>,
+    success?: string,
+    onDone?: () => void,
+  ) {
     startTransition(async () => {
       const result = await action();
       if ("error" in result) {
@@ -39,16 +50,35 @@ function useRecordAction() {
   return { pending, run };
 }
 
-function RemoveButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled: boolean }) {
+function RemoveButton({
+  label,
+  onClick,
+  disabled,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled: boolean;
+}) {
   return (
-    <Button variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={onClick} disabled={disabled}>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      disabled={disabled}
+    >
       <Trash2Icon />
     </Button>
   );
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{children}</p>;
+  return (
+    <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+      {children}
+    </p>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -79,6 +109,101 @@ export function VaccinesTab({
   today: string;
 }) {
   const { pending, run } = useRecordAction();
+  const parasite = vaccines.filter((v) => isParasiteControl(v.name));
+  const shots = vaccines.filter((v) => !isParasiteControl(v.name));
+
+  return (
+    <div className="space-y-4">
+      {vaccinations.length === 0 ? (
+        <Empty>No vaccine given in this visit.</Empty>
+      ) : (
+        <ul className="divide-y rounded-lg border">
+          {vaccinations.map((v) => (
+            <li key={v.id} className="flex items-center gap-3 px-3 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{v.vaccine_name}</div>
+                <div className="text-xs text-muted-foreground">
+                  Given {formatDate(v.date_given)}
+                  {v.batch_no && ` · batch ${v.batch_no}`} · next due{" "}
+                  {v.next_due_date ? formatDate(v.next_due_date) : "—"}
+                  {v.next_due_date &&
+                    v.next_vaccine_name &&
+                    ` (${v.next_vaccine_name})`}
+                </div>
+              </div>
+              {!readOnly && (
+                <RemoveButton
+                  label={`Remove ${v.vaccine_name}`}
+                  disabled={pending}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        `Remove ${v.vaccine_name}? Its line on the bill stays: remove it in Billing if needed.`,
+                      )
+                    ) {
+                      run(
+                        () => removeVaccination(visitId, v.id),
+                        "Vaccine removed.",
+                      );
+                    }
+                  }}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {!readOnly && (
+        <GiveForm
+          visitId={visitId}
+          today={today}
+          items={shots}
+          idPrefix="vacc"
+          title="Give a vaccine"
+          itemLabel="Vaccine"
+          recordLabel="Record vaccine"
+        />
+      )}
+      {!readOnly && parasite.length > 0 && (
+        <GiveForm
+          visitId={visitId}
+          today={today}
+          items={parasite}
+          idPrefix="para"
+          title="Deworming, ticks and fleas"
+          itemLabel="Treatment"
+          recordLabel="Record treatment"
+        />
+      )}
+    </div>
+  );
+}
+
+/** Deworming and tick/flea treatments get their own section under "Give a vaccine". */
+function isParasiteControl(name: string) {
+  return /worm|tick|flea|parasit/i.test(name);
+}
+
+/** One "give" form: pick an item from the price list, set the reminder, record it (and bill it). */
+function GiveForm({
+  visitId,
+  today,
+  items: vaccines,
+  idPrefix,
+  title,
+  itemLabel,
+  recordLabel,
+}: {
+  visitId: string;
+  today: string;
+  items: CatalogOption[];
+  idPrefix: string;
+  title: string;
+  itemLabel: string;
+  recordLabel: string;
+}) {
+  const { pending, run } = useRecordAction();
   const [vaccineId, setVaccineId] = useState("");
   const [dateGiven, setDateGiven] = useState(today);
   const [nextDue, setNextDue] = useState("");
@@ -97,16 +222,21 @@ export function VaccinesTab({
   function suggest(id: string, given: string, pick: string) {
     const item = vaccines.find((v) => v.id === id);
     const opts = item?.reminderOptions ?? [];
-    const o = opts.find((x) => x.id === pick) ?? (opts.length === 1 ? opts[0] : undefined);
+    const o =
+      opts.find((x) => x.id === pick) ??
+      (opts.length === 1 ? opts[0] : undefined);
     setScheduleId(o?.id ?? "");
     if (!given) setNextDue("");
     else if (o) setNextDue(addMonthsDays(given, o.months, o.days));
-    else setNextDue(!opts.length && item?.validDays ? addDays(given, item.validDays) : "");
+    else
+      setNextDue(
+        !opts.length && item?.validDays ? addDays(given, item.validDays) : "",
+      );
   }
 
   function add() {
     if (!vaccineId) {
-      toast.error("Choose a vaccine.");
+      toast.error(`Choose a ${itemLabel.toLowerCase()}.`);
       return;
     }
     if (options.length && !option) {
@@ -114,8 +244,18 @@ export function VaccinesTab({
       return;
     }
     run(
-      () => addVaccination(visitId, { catalogItemId: vaccineId, dateGiven, nextDueDate: nextDue, scheduleId, batchNo, addToBill }),
-      addToBill ? `${chosen?.name} recorded and added to the bill.` : `${chosen?.name} recorded.`,
+      () =>
+        addVaccination(visitId, {
+          catalogItemId: vaccineId,
+          dateGiven,
+          nextDueDate: nextDue,
+          scheduleId,
+          batchNo,
+          addToBill,
+        }),
+      addToBill
+        ? `${chosen?.name} recorded and added to the bill.`
+        : `${chosen?.name} recorded.`,
       () => {
         setVaccineId("");
         setNextDue("");
@@ -127,103 +267,90 @@ export function VaccinesTab({
   }
 
   return (
-    <div className="space-y-4">
-      {vaccinations.length === 0 ? (
-        <Empty>No vaccine given in this visit.</Empty>
-      ) : (
-        <ul className="divide-y rounded-lg border">
-          {vaccinations.map((v) => (
-            <li key={v.id} className="flex items-center gap-3 px-3 py-2">
-              <div className="min-w-0 flex-1">
-                <div className="font-medium">{v.vaccine_name}</div>
-                <div className="text-xs text-muted-foreground">
-                  Given {formatDate(v.date_given)}
-                  {v.batch_no && ` · batch ${v.batch_no}`} · next due {v.next_due_date ? formatDate(v.next_due_date) : "—"}
-                  {v.next_due_date && v.next_vaccine_name && ` (${v.next_vaccine_name})`}
-                </div>
-              </div>
-              {!readOnly && (
-                <RemoveButton
-                  label={`Remove ${v.vaccine_name}`}
-                  disabled={pending}
-                  onClick={() => {
-                    if (confirm(`Remove ${v.vaccine_name}? Its line on the bill stays: remove it in Billing if needed.`)) {
-                      run(() => removeVaccination(visitId, v.id), "Vaccine removed.");
-                    }
-                  }}
-                />
-              )}
-            </li>
+    <fieldset
+      className="space-y-3 rounded-lg border bg-zinc-50/60 p-3"
+      disabled={pending}
+    >
+      <legend className="px-1 text-sm font-medium">{title}</legend>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-item`}>{itemLabel}</Label>
+        <select
+          id={`${idPrefix}-item`}
+          className={SELECT_CLASS + " bg-white"}
+          value={vaccineId}
+          onChange={(e) => {
+            setVaccineId(e.target.value);
+            suggest(e.target.value, dateGiven, "");
+          }}
+        >
+          <option value="">Choose from the price list…</option>
+          {vaccines.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name} — {formatMoney(v.price)}
+            </option>
           ))}
-        </ul>
+        </select>
+      </div>
+      {options.length > 0 && (
+        <ReminderChoice
+          options={options}
+          itemName={chosen?.name ?? ""}
+          value={scheduleId}
+          onChange={(id) => suggest(vaccineId, dateGiven, id)}
+        />
       )}
-
-      {!readOnly && (
-        <fieldset className="space-y-3 rounded-lg border bg-zinc-50/60 p-3" disabled={pending}>
-          <legend className="px-1 text-sm font-medium">Give a vaccine</legend>
-          <div className="space-y-1.5">
-            <Label htmlFor="vacc-item">Vaccine</Label>
-            <select
-              id="vacc-item"
-              className={SELECT_CLASS + " bg-white"}
-              value={vaccineId}
-              onChange={(e) => {
-                setVaccineId(e.target.value);
-                suggest(e.target.value, dateGiven, "");
-              }}
-            >
-              <option value="">Choose from the price list…</option>
-              {vaccines.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name} — {formatMoney(v.price)}
-                </option>
-              ))}
-            </select>
-          </div>
-          {options.length > 0 && (
-            <ReminderChoice
-              options={options}
-              itemName={chosen?.name ?? ""}
-              value={scheduleId}
-              onChange={(id) => suggest(vaccineId, dateGiven, id)}
-            />
-          )}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="vacc-given">Date given</Label>
-              <Input
-                id="vacc-given"
-                type="date"
-                max={today}
-                className="bg-white"
-                value={dateGiven}
-                onChange={(e) => {
-                  setDateGiven(e.target.value);
-                  suggest(vaccineId, e.target.value, scheduleId);
-                }}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="vacc-due">Next due</Label>
-              <Input id="vacc-due" type="date" min={dateGiven} className="bg-white" value={nextDue} onChange={(e) => setNextDue(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="vacc-batch">Batch number</Label>
-              <Input id="vacc-batch" className="bg-white" maxLength={60} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4 accent-teal-700" checked={addToBill} onChange={(e) => setAddToBill(e.target.checked)} />
-              Add to the bill{chosen ? ` (${formatMoney(chosen.price)})` : ""}
-            </label>
-            <Button onClick={add}>
-              <PlusIcon /> {pending ? "Saving…" : "Record vaccine"}
-            </Button>
-          </div>
-        </fieldset>
-      )}
-    </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label htmlFor={`${idPrefix}-given`}>Date given</Label>
+          <Input
+            id={`${idPrefix}-given`}
+            type="date"
+            max={today}
+            className="bg-white"
+            value={dateGiven}
+            onChange={(e) => {
+              setDateGiven(e.target.value);
+              suggest(vaccineId, e.target.value, scheduleId);
+            }}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`${idPrefix}-due`}>Next due</Label>
+          <Input
+            id={`${idPrefix}-due`}
+            type="date"
+            min={dateGiven}
+            className="bg-white"
+            value={nextDue}
+            onChange={(e) => setNextDue(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`${idPrefix}-batch`}>Batch number</Label>
+          <Input
+            id={`${idPrefix}-batch`}
+            className="bg-white"
+            maxLength={60}
+            value={batchNo}
+            onChange={(e) => setBatchNo(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 accent-teal-700"
+            checked={addToBill}
+            onChange={(e) => setAddToBill(e.target.checked)}
+          />
+          Add to the bill{chosen ? ` (${formatMoney(chosen.price)})` : ""}
+        </label>
+        <Button onClick={add}>
+          <PlusIcon /> {pending ? "Saving…" : recordLabel}
+        </Button>
+      </div>
+    </fieldset>
   );
 }
 
@@ -240,9 +367,19 @@ function ReminderChoice({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="space-y-1.5" role="radiogroup" aria-label="Remind the client after">
+    <div
+      className="space-y-1.5"
+      role="radiogroup"
+      aria-label="Remind the client after"
+    >
       <div className="text-sm font-medium">
-        Remind the client after{options.length > 1 && <span className="font-normal text-muted-foreground"> (choose one)</span>}
+        Remind the client after
+        {options.length > 1 && (
+          <span className="font-normal text-muted-foreground">
+            {" "}
+            (choose one)
+          </span>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
         {options.map((o) => {
@@ -256,7 +393,9 @@ function ReminderChoice({
               onClick={() => onChange(o.id)}
               className={
                 "rounded-lg border px-3 py-1.5 text-sm transition-colors " +
-                (selected ? "border-teal-700 bg-teal-700 text-white" : "bg-white hover:bg-zinc-100")
+                (selected
+                  ? "border-teal-700 bg-teal-700 text-white"
+                  : "bg-white hover:bg-zinc-100")
               }
             >
               {reminderPeriod(o)} · {o.nextName ?? itemName}
@@ -282,8 +421,24 @@ export type VisitPrescription = {
   instructions: string | null;
 };
 
-const FREQUENCIES = ["Once a day", "Twice a day", "Three times a day", "Every 8 hours", "Every 12 hours", "Once only", "As needed"];
-const DURATIONS = ["3 days", "5 days", "7 days", "10 days", "14 days", "1 month", "Until finished"];
+const FREQUENCIES = [
+  "Once a day",
+  "Twice a day",
+  "Three times a day",
+  "Every 8 hours",
+  "Every 12 hours",
+  "Once only",
+  "As needed",
+];
+const DURATIONS = [
+  "3 days",
+  "5 days",
+  "7 days",
+  "10 days",
+  "14 days",
+  "1 month",
+  "Until finished",
+];
 
 export function PrescriptionsTab({
   visitId,
@@ -299,14 +454,25 @@ export function PrescriptionsTab({
   allergies: string | null;
 }) {
   const { pending, run } = useRecordAction();
-  const empty = { medication: "", dose: "", frequency: "", duration: "", route: "Oral", instructions: "" };
+  const empty = {
+    medication: "",
+    dose: "",
+    frequency: "",
+    duration: "",
+    route: "Oral",
+    instructions: "",
+  };
   const [form, setForm] = useState(empty);
   const [billQty, setBillQty] = useState("1");
 
   // A medication typed exactly as on the price list can be billed too.
-  const fromList = medications.find((m) => m.name.toLowerCase() === form.medication.trim().toLowerCase());
-  const set = (field: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm((f) => ({ ...f, [field]: e.target.value }));
+  const fromList = medications.find(
+    (m) => m.name.toLowerCase() === form.medication.trim().toLowerCase(),
+  );
+  const set =
+    (field: keyof typeof empty) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+      setForm((f) => ({ ...f, [field]: e.target.value }));
 
   function add() {
     if (!form.medication.trim()) {
@@ -315,7 +481,12 @@ export function PrescriptionsTab({
     }
     const qty = fromList ? Number(billQty.replace(",", ".")) || 0 : 0;
     run(
-      () => addPrescription(visitId, { ...form, catalogItemId: fromList?.id ?? "", billQty: qty }),
+      () =>
+        addPrescription(visitId, {
+          ...form,
+          catalogItemId: fromList?.id ?? "",
+          billQty: qty,
+        }),
       qty > 0 ? "Prescription added and billed." : "Prescription added.",
       () => {
         setForm(empty);
@@ -328,7 +499,8 @@ export function PrescriptionsTab({
     <div className="space-y-4">
       {allergies && (
         <p className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2 text-sm font-medium text-red-800">
-          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" /> Allergies: {allergies}
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" /> Allergies:{" "}
+          {allergies}
         </p>
       )}
 
@@ -341,15 +513,24 @@ export function PrescriptionsTab({
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{p.medication}</div>
                 <div className="text-sm text-muted-foreground">
-                  {[p.dose, p.frequency, p.duration, p.route].filter(Boolean).join(" · ") || "No dose given"}
+                  {[p.dose, p.frequency, p.duration, p.route]
+                    .filter(Boolean)
+                    .join(" · ") || "No dose given"}
                 </div>
-                {p.instructions && <div className="text-sm">{p.instructions}</div>}
+                {p.instructions && (
+                  <div className="text-sm">{p.instructions}</div>
+                )}
               </div>
               {!readOnly && (
                 <RemoveButton
                   label={`Remove ${p.medication}`}
                   disabled={pending}
-                  onClick={() => run(() => removePrescription(visitId, p.id), "Prescription removed.")}
+                  onClick={() =>
+                    run(
+                      () => removePrescription(visitId, p.id),
+                      "Prescription removed.",
+                    )
+                  }
                 />
               )}
             </li>
@@ -358,7 +539,10 @@ export function PrescriptionsTab({
       )}
 
       {!readOnly && (
-        <fieldset className="space-y-3 rounded-lg border bg-zinc-50/60 p-3" disabled={pending}>
+        <fieldset
+          className="space-y-3 rounded-lg border bg-zinc-50/60 p-3"
+          disabled={pending}
+        >
           <legend className="px-1 text-sm font-medium">Prescribe</legend>
           <div className="space-y-1.5">
             <Label htmlFor="rx-med">Medication</Label>
@@ -380,11 +564,23 @@ export function PrescriptionsTab({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="rx-dose">Dose</Label>
-              <Input id="rx-dose" className="bg-white" placeholder="e.g. 1 tablet, 2 ml" maxLength={60} value={form.dose} onChange={set("dose")} />
+              <Input
+                id="rx-dose"
+                className="bg-white"
+                placeholder="e.g. 1 tablet, 2 ml"
+                maxLength={60}
+                value={form.dose}
+                onChange={set("dose")}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="rx-route">Route</Label>
-              <select id="rx-route" className={SELECT_CLASS + " bg-white"} value={form.route} onChange={set("route")}>
+              <select
+                id="rx-route"
+                className={SELECT_CLASS + " bg-white"}
+                value={form.route}
+                onChange={set("route")}
+              >
                 {ROUTES.map((r) => (
                   <option key={r}>{r}</option>
                 ))}
@@ -392,7 +588,14 @@ export function PrescriptionsTab({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="rx-freq">How often</Label>
-              <Input id="rx-freq" list="rx-freq-list" className="bg-white" maxLength={60} value={form.frequency} onChange={set("frequency")} />
+              <Input
+                id="rx-freq"
+                list="rx-freq-list"
+                className="bg-white"
+                maxLength={60}
+                value={form.frequency}
+                onChange={set("frequency")}
+              />
               <datalist id="rx-freq-list">
                 {FREQUENCIES.map((f) => (
                   <option key={f} value={f} />
@@ -401,7 +604,14 @@ export function PrescriptionsTab({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="rx-dur">For how long</Label>
-              <Input id="rx-dur" list="rx-dur-list" className="bg-white" maxLength={60} value={form.duration} onChange={set("duration")} />
+              <Input
+                id="rx-dur"
+                list="rx-dur-list"
+                className="bg-white"
+                maxLength={60}
+                value={form.duration}
+                onChange={set("duration")}
+              />
               <datalist id="rx-dur-list">
                 {DURATIONS.map((d) => (
                   <option key={d} value={d} />
@@ -433,10 +643,13 @@ export function PrescriptionsTab({
                   onChange={(e) => setBillQty(e.target.value)}
                   aria-label="Quantity to bill"
                 />
-                {fromList.unit ?? "unit"}(s) × {formatMoney(fromList.price)} <span className="text-muted-foreground">(0 = not billed)</span>
+                {fromList.unit ?? "unit"}(s) × {formatMoney(fromList.price)}{" "}
+                <span className="text-muted-foreground">(0 = not billed)</span>
               </label>
             ) : (
-              <span className="text-xs text-muted-foreground">Not on the price list: add it in Billing if it is sold.</span>
+              <span className="text-xs text-muted-foreground">
+                Not on the price list: add it in Billing if it is sold.
+              </span>
             )}
             <Button onClick={add}>
               <PlusIcon /> {pending ? "Saving…" : "Add prescription"}
