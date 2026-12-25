@@ -50,6 +50,14 @@ export type LineEditInput = z.input<typeof lineEditSchema>;
 // Price list (admin)
 // ---------------------------------------------------------------------------
 
+/** An optional weight in kg as typed: "" or a number like 10 or 12.5 (comma allowed). */
+const kg = (label: string) =>
+  z
+    .string()
+    .trim()
+    .transform((v) => v.replace(",", "."))
+    .refine((v) => v === "" || (/^\d+(\.\d{1,2})?$/.test(v) && Number(v) <= 150), `${label} must be a weight in kg, like 10 or 12.5.`);
+
 export const catalogItemSchema = z
   .object({
     name: z.string().trim().min(1, "Enter the name.").max(100, "Keep the name under 100 characters."),
@@ -69,6 +77,19 @@ export const catalogItemSchema = z
       .string()
       .trim()
       .refine((v) => v === "" || (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 3650), "Valid days must be between 1 and 3650."),
+    /** Priced by weight: the service this item is a weight band of ("Neutering"); "" for a normal item. */
+    priceGroup: z.string().trim().max(60, "Keep the service name under 60 characters."),
+    /** The band is for weights over minKg and up to maxKg; either may be empty. */
+    minKg: kg("The weight from"),
+    maxKg: kg("The weight up to"),
+  })
+  .refine((v) => v.priceGroup !== "" || (v.minKg === "" && v.maxKg === ""), {
+    path: ["priceGroup"],
+    message: "Enter the service the weight band belongs to (e.g. Neutering).",
+  })
+  .refine((v) => v.minKg === "" || v.maxKg === "" || Number(v.minKg) < Number(v.maxKg), {
+    path: ["maxKg"],
+    message: "The weight up to must be more than the weight from.",
   })
   .refine((v) => v.type === "vaccine" || v.validDays === "", {
     path: ["validDays"],
@@ -85,6 +106,9 @@ export function catalogRow(input: z.output<typeof catalogItemSchema>) {
     unit: input.unit || null,
     species: input.species || null,
     vaccine_valid_days: input.type === "vaccine" && input.validDays ? Number(input.validDays) : null,
+    price_group: input.priceGroup || null,
+    min_kg: input.priceGroup && input.minKg ? Number(input.minKg) : null,
+    max_kg: input.priceGroup && input.maxKg ? Number(input.maxKg) : null,
   };
 }
 

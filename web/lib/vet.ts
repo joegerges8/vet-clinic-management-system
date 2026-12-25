@@ -206,6 +206,10 @@ export type CatalogOption = {
   barcode?: string | null;
   /** "dog" or "cat" when the item is for one animal only; null or missing: both. */
   species?: string | null;
+  /** Set on the weight bands of one service priced by weight ("Neutering"); see lib/weight-pricing. */
+  priceGroup?: string | null;
+  minKg?: number | null;
+  maxKg?: number | null;
 };
 
 /** Whether an item may be offered for a pet of this species (items for both always are). */

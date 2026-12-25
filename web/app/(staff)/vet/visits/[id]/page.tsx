@@ -64,7 +64,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
       fetchAll((from, to) =>
         supabase
           .from("catalog_items")
-          .select("id, name, type, price, unit, vaccine_valid_days, barcode, species")
+          .select("id, name, type, price, unit, vaccine_valid_days, barcode, species, price_group, min_kg, max_kg")
           .eq("active", true)
           .order("name")
           .order("id")
@@ -115,6 +115,9 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
     reminderOptions: optionsByItem.get(c.id),
     barcode: c.barcode,
     species: c.species,
+    priceGroup: c.price_group,
+    minKg: c.min_kg,
+    maxKg: c.max_kg,
   }));
 
   const pastVisits: HistoryVisit[] = (history ?? []).map((v) => ({
@@ -136,6 +139,9 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
   if (consultation?.weight_kg) weights.push({ date: dateInBeirut(visit.arrived_at), kg: consultation.weight_kg });
 
   const pet = visit.pet;
+  // Services priced by weight use the latest weight: today's, else the last one recorded.
+  const lastWeight = weights.at(-1);
+  const patient = { species: pet.species, weightKg: lastWeight?.kg ?? null, weighedOn: lastWeight?.date ?? null };
   // Vaccine pickers offer only what fits the patient: dog vaccines for dogs, cat vaccines for cats.
   const forPet = catalog.filter((c) => fitsSpecies(c, pet.species));
   const ownerName = `${visit.owner.first_name} ${visit.owner.last_name}`;
@@ -189,6 +195,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
             prescriptions={prescriptions ?? []}
             items={items ?? []}
             catalog={catalog}
+            patient={patient}
             vaccines={forPet.filter((c) => c.type === "vaccine" || c.reminderOptions?.length)}
             doctors={doctors}
             busy={busy}

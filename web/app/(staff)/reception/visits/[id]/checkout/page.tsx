@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BillEditor } from "@/components/bill-editor";
+import { latestWeight } from "@/lib/bill";
 import { buttonVariants } from "@/components/ui/button";
 import { ACTIVE_APPOINTMENT, APPOINTMENT_STATUS_LABEL, beirutParts, calendarHref, formatLongDay } from "@/lib/appointments";
 import { fetchAll } from "@/lib/fetch-all";
@@ -57,7 +58,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
       fetchAll((from, to) =>
         supabase
           .from("catalog_items")
-          .select("id, name, type, price, unit, vaccine_valid_days, barcode")
+          .select("id, name, type, price, unit, vaccine_valid_days, barcode, species, price_group, min_kg, max_kg")
           .eq("active", true)
           .order("name")
           .order("id")
@@ -68,6 +69,8 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
   if (!visit || !visit.pet || !visit.owner) notFound();
 
   const today = todayInBeirut();
+  // For services priced by weight (shower, cut, neutering...): the latest weight the vet recorded.
+  const weight = await latestWeight(supabase, visit.pet_id);
 
   // Next appointment: already booked, or suggested from the vet's follow-up and the vaccines' next due dates.
   const { data: upcoming } = await supabase
@@ -104,6 +107,10 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
     unit: c.unit,
     validDays: c.vaccine_valid_days,
     barcode: c.barcode,
+    species: c.species,
+    priceGroup: c.price_group,
+    minKg: c.min_kg,
+    maxKg: c.max_kg,
   }));
   const c = visit.consultation;
   const editable = EDITABLE_STATUSES.includes(visit.status);
@@ -177,6 +184,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
             readOnly={!editable}
             items={items ?? []}
             catalog={catalog}
+            patient={{ species: visit.pet.species, ...weight }}
             emptyText="The vet did not bill anything. Add items from the price list."
             note="Items added here, e.g. food bought at the counter, go on the same bill. The pencil changes a line's quantity or discount."
           />

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { SuggestInput } from "@/components/suggest-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -546,20 +547,16 @@ export function PrescriptionsTab({
           <legend className="px-1 text-sm font-medium">Prescribe</legend>
           <div className="space-y-1.5">
             <Label htmlFor="rx-med">Medication</Label>
+            {/* A plain box: doctors often prescribe medications the clinic does not sell, so no list of names. */}
             <Input
               id="rx-med"
-              list="rx-med-list"
               className="bg-white"
-              placeholder="Type, or pick from the price list"
+              placeholder="Type the medication"
+              autoComplete="off"
               maxLength={120}
               value={form.medication}
               onChange={set("medication")}
             />
-            <datalist id="rx-med-list">
-              {medications.map((m) => (
-                <option key={m.id} value={m.name} />
-              ))}
-            </datalist>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -588,35 +585,25 @@ export function PrescriptionsTab({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="rx-freq">How often</Label>
-              <Input
+              <SuggestInput
                 id="rx-freq"
-                list="rx-freq-list"
                 className="bg-white"
                 maxLength={60}
                 value={form.frequency}
-                onChange={set("frequency")}
+                onChange={(v) => setForm((f) => ({ ...f, frequency: v }))}
+                options={FREQUENCIES}
               />
-              <datalist id="rx-freq-list">
-                {FREQUENCIES.map((f) => (
-                  <option key={f} value={f} />
-                ))}
-              </datalist>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="rx-dur">For how long</Label>
-              <Input
+              <SuggestInput
                 id="rx-dur"
-                list="rx-dur-list"
                 className="bg-white"
                 maxLength={60}
                 value={form.duration}
-                onChange={set("duration")}
+                onChange={(v) => setForm((f) => ({ ...f, duration: v }))}
+                options={DURATIONS}
               />
-              <datalist id="rx-dur-list">
-                {DURATIONS.map((d) => (
-                  <option key={d} value={d} />
-                ))}
-              </datalist>
             </div>
           </div>
           <div className="space-y-1.5">

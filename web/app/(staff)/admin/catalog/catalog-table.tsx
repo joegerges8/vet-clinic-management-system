@@ -14,6 +14,7 @@ import type { CatalogItemInput, ItemType } from "@/lib/billing";
 import { formatMoney } from "@/lib/format";
 import { SELECT_CLASS } from "@/lib/utils";
 import { ITEM_TYPE_LABEL } from "@/lib/vet";
+import { bandRange } from "@/lib/weight-pricing";
 
 import { saveCatalogItem, setCatalogItemActive } from "./actions";
 
@@ -30,6 +31,10 @@ export type CatalogRow = {
   species: string | null;
   /** Latest cost (what the clinic pays), or null when none was entered. */
   cost: number | null;
+  /** Priced by weight: the service this item is a band of, and the band (over min_kg, up to max_kg). */
+  price_group: string | null;
+  min_kg: number | null;
+  max_kg: number | null;
 };
 
 const TYPES: ItemType[] = ["service", "vaccine", "medication", "product"];
@@ -48,7 +53,10 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter(
-      (i) => (type === "all" || i.type === type) && (showInactive || i.active) && (!q || i.name.toLowerCase().includes(q) || i.barcode?.toLowerCase() === q),
+      (i) =>
+        (type === "all" || i.type === type) &&
+        (showInactive || i.active) &&
+        (!q || i.name.toLowerCase().includes(q) || i.price_group?.toLowerCase().includes(q) || i.barcode?.toLowerCase() === q),
     );
   }, [items, type, query, showInactive]);
   const inactiveCount = items.filter((i) => !i.active).length;
@@ -120,6 +128,11 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
                 <td className="px-4 py-2">
                   {TYPE_NAME[i.type]}
                   {i.species && <span className="text-muted-foreground"> · {i.species === "dog" ? "Dogs" : "Cats"} only</span>}
+                  {i.price_group && (
+                    <span className="block text-xs text-muted-foreground">
+                      By weight: {i.price_group}, {bandRange({ minKg: i.min_kg, maxKg: i.max_kg })}
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.price)}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{i.cost === null ? "—" : formatMoney(i.cost)}</td>
@@ -181,7 +194,11 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
     unit: item?.unit ?? "",
     species: item?.species === "dog" || item?.species === "cat" ? item.species : "",
     validDays: item?.vaccine_valid_days?.toString() ?? "",
+    priceGroup: item?.price_group ?? "",
+    minKg: item?.min_kg?.toString() ?? "",
+    maxKg: item?.max_kg?.toString() ?? "",
   });
+  const [byWeight, setByWeight] = useState(!!item?.price_group);
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
 
   function set<K extends keyof CatalogItemInput>(key: K, value: CatalogItemInput[K]) {
@@ -195,6 +212,7 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
       const result = await saveCatalogItem(item?.id ?? null, {
         ...values,
         validDays: values.type === "vaccine" ? values.validDays : "",
+        ...(byWeight ? {} : { priceGroup: "", minKg: "", maxKg: "" }),
       });
       if ("error" in result) {
         setError({ message: result.error, field: result.field });
@@ -290,6 +308,55 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
                   onChange={(e) => set("validDays", e.target.value)}
                 />
               </div>
+            )}
+          </div>
+          <div className="space-y-3 rounded-lg border p-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={byWeight} onChange={(e) => setByWeight(e.target.checked)} />
+              Priced by weight (one band of a service, e.g. Neutering for dogs 10-20 kg)
+            </label>
+            {byWeight && (
+              <>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="col-span-3 space-y-1.5">
+                    <Label htmlFor="item-group">Service</Label>
+                    <Input
+                      id="item-group"
+                      placeholder="Neutering"
+                      value={values.priceGroup}
+                      aria-invalid={invalid("priceGroup")}
+                      onChange={(e) => set("priceGroup", e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="item-min">Over (kg)</Label>
+                    <Input
+                      id="item-min"
+                      inputMode="decimal"
+                      placeholder="none"
+                      value={values.minKg}
+                      aria-invalid={invalid("minKg")}
+                      onChange={(e) => set("minKg", e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="item-max">Up to (kg)</Label>
+                    <Input
+                      id="item-max"
+                      inputMode="decimal"
+                      placeholder="none"
+                      value={values.maxKg}
+                      aria-invalid={invalid("maxKg")}
+                      onChange={(e) => set("maxKg", e.target.value)}
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Give every band of a service the same service name. The bill picks the band that fits the patient&apos;s
+                  latest weight: over the first number and up to the second (leave one empty for &quot;up to 10 kg&quot; or
+                  &quot;over 30 kg&quot;, both empty for one price at any weight, e.g. for cats). Set &quot;For&quot; to dogs or cats.
+                </p>
+              </>
             )}
           </div>
           <p className="text-xs text-muted-foreground">

@@ -10,8 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cents } from "@/lib/billing";
-import { formatMoney } from "@/lib/format";
-import { ITEM_TYPE_LABEL, type CatalogOption } from "@/lib/vet";
+import { formatDate, formatMoney } from "@/lib/format";
+import { fitsSpecies, ITEM_TYPE_LABEL, type CatalogOption } from "@/lib/vet";
+import { formatKg, weightPrices, type PricingPatient } from "@/lib/weight-pricing";
 
 /**
  * A visit's bill: its lines, the total, and a form to add price-list items, change a line's
@@ -46,6 +47,61 @@ function RemoveButton({ label, onClick, disabled }: { label: string; onClick: ()
   );
 }
 
+/** One button per service priced by weight, with this patient's band and price already chosen. */
+function WeightPriced({
+  patient,
+  prices,
+  onAdd,
+}: {
+  patient: PricingPatient;
+  prices: ReturnType<typeof weightPrices>;
+  onAdd: (id: string) => void;
+}) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(new Date());
+  const animal = patient.species === "cat" ? "Cat" : "Dog";
+  const needsWeight = prices.some((p) => !p.item && p.reason === "no-weight");
+  return (
+    <div className="space-y-2" role="group" aria-label="Services priced by weight">
+      <p className="text-xs text-muted-foreground">
+        Priced by weight · {animal}
+        {patient.weightKg != null ? (
+          <>
+            , <span className="font-medium text-foreground">{formatKg(patient.weightKg)}</span>
+            {patient.weighedOn && patient.weighedOn !== today && (
+              <span className="text-amber-700"> (weighed {formatDate(patient.weighedOn)}: weigh again if it may have changed)</span>
+            )}
+          </>
+        ) : (
+          needsWeight && <span className="text-amber-700">: no weight recorded yet. Enter it in the exam to price dog services.</span>
+        )}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {prices.map((p) =>
+          p.item ? (
+            <button
+              key={p.group}
+              type="button"
+              title={p.item.name}
+              onClick={() => onAdd(p.item!.id)}
+              className="h-8 rounded-lg border bg-white px-3 text-sm hover:bg-zinc-50"
+            >
+              + {p.group} <span className="text-muted-foreground">{formatMoney(p.item.price)}</span>
+            </button>
+          ) : (
+            <span
+              key={p.group}
+              title={p.reason === "no-weight" ? "Needs the weight" : "No price on the list for this weight: pick a band from the search below."}
+              className="inline-flex h-8 items-center rounded-lg border border-dashed px-3 text-sm text-muted-foreground"
+            >
+              {p.group}: {p.reason === "no-weight" ? "needs weight" : `no price for ${formatKg(patient.weightKg!)}`}
+            </span>
+          ),
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{children}</p>;
 }
@@ -66,6 +122,7 @@ export function BillEditor({
   catalog,
   emptyText = "Nothing on the bill yet.",
   note,
+  patient,
 }: {
   visitId: string;
   readOnly: boolean;
@@ -74,6 +131,8 @@ export function BillEditor({
   emptyText?: string;
   /** Small line under the add form. */
   note?: string;
+  /** Species and latest weight: services priced by weight (shower, neutering...) then show the patient's price. */
+  patient?: PricingPatient;
 }) {
   const { pending, run } = useBillAction();
   // What was typed or scanned into the item search.
@@ -100,24 +159,28 @@ export function BillEditor({
     }
     run(() => updateInvoiceItem(visitId, editing.id, { qty: q, discount: d }), "Line changed.", () => setEditing(null));
   }
-  const services = catalog.filter((c) => c.type === "service");
+  // Weight bands are offered through the "Priced by weight" buttons, not as quick-add services.
+  // What can be picked for this patient: dog-only items are not offered for a cat, and the other way round.
+  const offered = useMemo(() => (patient ? catalog.filter((c) => fitsSpecies(c, patient.species)) : catalog), [catalog, patient]);
+  const services = offered.filter((c) => c.type === "service" && !c.priceGroup);
+  const byWeight = useMemo(() => (patient ? weightPrices(catalog, patient) : []), [catalog, patient]);
   // Up to 30 items whose name has the text, or whose barcode starts with it; an exact barcode comes first.
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return [];
-    const exact = catalog.filter((c) => c.barcode?.toLowerCase() === q);
-    const rest = catalog.filter(
+    const exact = offered.filter((c) => c.barcode?.toLowerCase() === q);
+    const rest = offered.filter(
       (c) => c.barcode?.toLowerCase() !== q && (c.name.toLowerCase().includes(q) || c.barcode?.toLowerCase().startsWith(q)),
     );
     return [...exact, ...rest].slice(0, 30);
-  }, [catalog, search]);
+  }, [offered, search]);
 
   /** Enter in the search (a barcode scanner sends one): adds the scanned item, or the only match. */
   function addFromSearch() {
     const q = search.trim().toLowerCase();
     if (!q) return;
     const byCode = catalog.find((c) => c.barcode?.toLowerCase() === q);
-    const byName = catalog.find((c) => c.name.toLowerCase() === q);
+    const byName = offered.find((c) => c.name.toLowerCase() === q);
     const pick = byCode ?? byName ?? (matches.length === 1 ? matches[0] : undefined);
     if (pick) add(pick.id, Number(qty.replace(",", ".")));
     else toast.error(matches.length ? "Several items match: choose one from the list." : "No item on the price list matches.");
@@ -286,6 +349,7 @@ export function BillEditor({
       {!readOnly && (
         <fieldset className="space-y-3 rounded-lg border bg-zinc-50/60 p-3" disabled={pending}>
           <legend className="px-1 text-sm font-medium">Add to the bill</legend>
+          {patient && byWeight.length > 0 && <WeightPriced patient={patient} prices={byWeight} onAdd={(id) => add(id, 1)} />}
           {services.length > 0 && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Quick add services">
               {services.slice(0, 6).map((s) => (

@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { BillEditor, type VisitInvoiceItem } from "@/components/bill-editor";
+import type { PricingPatient } from "@/lib/weight-pricing";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import type { Doctor } from "@/lib/board";
 import { formatDate, formatMoney } from "@/lib/format";
-import { addDays, type CatalogOption, type ConsultationInput } from "@/lib/vet";
+import { addDays, fitsSpecies, type CatalogOption, type ConsultationInput } from "@/lib/vet";
 import { EDITABLE_STATUSES, type VisitStatus } from "@/lib/visit";
 
 import { finishVisit } from "../../actions";
@@ -35,6 +36,7 @@ export function VisitForm({
   prescriptions,
   items,
   catalog,
+  patient,
   vaccines,
   doctors,
   busy,
@@ -51,6 +53,8 @@ export function VisitForm({
   prescriptions: VisitPrescription[];
   items: VisitInvoiceItem[];
   catalog: CatalogOption[];
+  /** Species and latest recorded weight, for services priced by weight. */
+  patient: PricingPatient;
   /** Vaccine-tab choices, already narrowed to the patient's species. */
   vaccines: CatalogOption[];
   doctors: Doctor[];
@@ -62,6 +66,10 @@ export function VisitForm({
   // Editable during the consultation and after Finish, until reception closes the visit.
   const editable = EDITABLE_STATUSES.includes(status);
   const { values, set, state, fieldErrors, flush } = useConsultationAutosave(visitId, consultation, editable);
+  // Weight-priced services follow the weight as it is typed in the exam; until then, the last one recorded.
+  const typedKg = Number(values.weight_kg.trim().replace(",", "."));
+  const pricingPatient: PricingPatient =
+    values.weight_kg.trim() && typedKg > 0 && typedKg <= 150 ? { ...patient, weightKg: typedKg, weighedOn: today } : patient;
   const total = items.reduce((sum, i) => sum + (i.line_total ?? 0), 0);
 
   const text = (field: keyof ConsultationInput) => ({
@@ -176,7 +184,7 @@ export function VisitForm({
               visitId={visitId}
               readOnly={!editable}
               prescriptions={prescriptions}
-              medications={catalog.filter((c) => c.type === "medication")}
+              medications={catalog.filter((c) => c.type === "medication" && fitsSpecies(c, patient.species))}
               allergies={allergies}
             />
           </TabsContent>
@@ -187,6 +195,7 @@ export function VisitForm({
               readOnly={!editable}
               items={items}
               catalog={catalog}
+              patient={pricingPatient}
               emptyText="Nothing billed yet. Vaccines and prescriptions from the price list are added here when you record them."
               note="Reception can also add or remove items before the customer pays."
             />

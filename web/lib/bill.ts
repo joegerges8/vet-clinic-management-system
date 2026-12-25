@@ -47,3 +47,25 @@ export async function addBillLine(
   }
   return null;
 }
+
+/**
+ * The pet's latest recorded weight (from the exam of its most recent visit that has one), for
+ * weight-priced services. Today's visit counts as soon as the vet saves the weight.
+ */
+export async function latestWeight(
+  supabase: Supabase,
+  petId: string,
+): Promise<{ weightKg: number | null; weighedOn: string | null }> {
+  const { data } = await supabase
+    .from("visits")
+    .select("arrived_at, consultation:consultations!inner(weight_kg)")
+    .eq("pet_id", petId)
+    .neq("status", "cancelled")
+    .not("consultation.weight_kg", "is", null)
+    .order("arrived_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const kg = data?.consultation?.weight_kg ?? null;
+  if (!data || kg == null) return { weightKg: null, weighedOn: null };
+  return { weightKg: kg, weighedOn: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(new Date(data.arrived_at)) };
+}

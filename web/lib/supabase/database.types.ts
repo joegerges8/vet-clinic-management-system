@@ -163,8 +163,11 @@ export type Database = {
           barcode: string | null
           created_at: string
           id: string
+          max_kg: number | null
+          min_kg: number | null
           name: string
           price: number
+          price_group: string | null
           species: string | null
           stock_qty: number | null
           type: Database["public"]["Enums"]["item_type"]
@@ -178,8 +181,11 @@ export type Database = {
           barcode?: string | null
           created_at?: string
           id?: string
+          max_kg?: number | null
+          min_kg?: number | null
           name: string
           price: number
+          price_group?: string | null
           species?: string | null
           stock_qty?: number | null
           type: Database["public"]["Enums"]["item_type"]
@@ -192,8 +198,11 @@ export type Database = {
           barcode?: string | null
           created_at?: string
           id?: string
+          max_kg?: number | null
+          min_kg?: number | null
           name?: string
           price?: number
+          price_group?: string | null
           species?: string | null
           stock_qty?: number | null
           type?: Database["public"]["Enums"]["item_type"]
