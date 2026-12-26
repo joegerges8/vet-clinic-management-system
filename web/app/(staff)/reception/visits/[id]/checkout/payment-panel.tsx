@@ -1,7 +1,6 @@
 "use client";
 
 import { CheckCircle2Icon, FileTextIcon, LockIcon, PrinterIcon, ReceiptTextIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -43,7 +42,6 @@ export function PaymentPanel({
   payments: PanelPayment[];
   receiptNo: string | null;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -66,7 +64,6 @@ export function PaymentPanel({
       setConfirmOpen(false);
       toast.success(result.receiptNo ? `Visit closed. Receipt ${result.receiptNo}.` : "Visit closed.");
       if (tab) tab.location.href = printHref(visitId, "receipt", { autoPrint: true });
-      router.refresh();
     });
   }
 
@@ -213,7 +210,6 @@ function PaymentForm({
   onClose: (print: boolean) => void;
   closing: boolean;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [amount, setAmount] = useState(balance.toFixed(2));
   const [method, setMethod] = useState<PaymentMethod>("cash");
@@ -243,7 +239,6 @@ function PaymentForm({
         if ("error" in closed) {
           tab?.close();
           toast.error(`${paidText} The visit could not be closed: ${closed.error}`);
-          router.refresh();
           return;
         }
         toast.success(closed.receiptNo ? `${paidText} Visit closed. Receipt ${closed.receiptNo}.` : `${paidText} Visit closed.`);
@@ -253,7 +248,6 @@ function PaymentForm({
         toast.success(paidText);
       }
       if (tab) tab.location.href = printHref(visitId, "receipt", { autoPrint: true });
-      router.refresh();
     });
   }
 

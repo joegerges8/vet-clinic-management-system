@@ -1,7 +1,6 @@
 "use client";
 
 import { PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -29,9 +28,8 @@ import {
   type ActionResult,
 } from "../../actions";
 
-/** Runs a server action, then reloads the page's data (both columns); errors show as a toast. */
+/** Runs a server action; errors show as a toast. The action's own answer brings the updated page (revalidatePath), so no reload. */
 function useRecordAction() {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   function run(
     action: () => Promise<ActionResult>,
@@ -46,7 +44,6 @@ function useRecordAction() {
       }
       if (success) toast.success(success);
       onDone?.();
-      router.refresh();
     });
   }
   return { pending, run };

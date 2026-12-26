@@ -69,18 +69,19 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
   if (!visit || !visit.pet || !visit.owner) notFound();
 
   const today = todayInBeirut();
-  // For services priced by weight (shower, cut, neutering...): the latest weight the vet recorded.
-  const weight = await latestWeight(supabase, visit.pet_id);
-
-  // Next appointment: already booked, or suggested from the vet's follow-up and the vaccines' next due dates.
-  const { data: upcoming } = await supabase
-    .from("appointments")
-    .select("id, scheduled_at, reason, status, doctor:doctors(name)")
-    .eq("pet_id", visit.pet_id)
-    .in("status", ACTIVE_APPOINTMENT)
-    .gte("scheduled_at", new Date().toISOString())
-    .order("scheduled_at")
-    .limit(3);
+  const [weight, { data: upcoming }] = await Promise.all([
+    // For services priced by weight (shower, cut, neutering...): the latest weight the vet recorded.
+    latestWeight(supabase, visit.pet_id),
+    // Next appointment: already booked, or suggested from the vet's follow-up and the vaccines' next due dates.
+    supabase
+      .from("appointments")
+      .select("id, scheduled_at, reason, status, doctor:doctors(name)")
+      .eq("pet_id", visit.pet_id)
+      .in("status", ACTIVE_APPOINTMENT)
+      .gte("scheduled_at", new Date().toISOString())
+      .order("scheduled_at")
+      .limit(3),
+  ]);
   const suggestions: { label: string; href: string }[] = [];
   const followUpDays = visit.consultation?.follow_up_days;
   if (followUpDays) {

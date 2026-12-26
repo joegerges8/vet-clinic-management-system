@@ -1,7 +1,6 @@
 "use client";
 
 import { CheckIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -20,9 +19,8 @@ import { formatKg, unitsForWeight, weightPrices, type PricingPatient } from "@/l
  * Used by the vet (Billing tab) and by reception (Bill page) until the visit is closed.
  */
 
-/** Runs a bill action, then reloads the page's data; errors show as a toast. */
+/** Runs a bill action; errors show as a toast. The action's own answer brings the updated page (revalidatePath), so no reload. */
 function useBillAction() {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   function run(action: () => Promise<BillResult>, success?: string, onDone?: () => void) {
     startTransition(async () => {
@@ -33,7 +31,6 @@ function useBillAction() {
       }
       if (success) toast.success(success);
       onDone?.();
-      router.refresh();
     });
   }
   return { pending, run };

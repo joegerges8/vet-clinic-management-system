@@ -1,7 +1,6 @@
 "use client";
 
 import { PencilIcon, PlusIcon, SearchIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -49,12 +48,15 @@ const TYPES: ItemType[] = ["service", "vaccine", "medication", "product"];
 const TYPE_NAME: Record<ItemType, string> = { service: "Service", vaccine: "Vaccine", medication: "Medication", product: "Product" };
 const PARASITE_NAME = "Deworming, ticks & fleas";
 
+/** Rows drawn at first and per "Show more": drawing all 2000 items made every click slow. */
+const ROWS = 100;
+
 /** Price list with a type filter, search, and add / edit / deactivate (admins and reception). */
 export function CatalogTable({ items }: { items: CatalogRow[] }) {
-  const router = useRouter();
   const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
   const [showInactive, setShowInactive] = useState(false);
+  const [limit, setLimit] = useState(ROWS);
   const [editing, setEditing] = useState<CatalogRow | "new" | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -67,6 +69,11 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
         (!q || i.name.toLowerCase().includes(q) || i.price_group?.toLowerCase().includes(q) || i.barcode?.toLowerCase() === q),
     );
   }, [items, tab, query, showInactive]);
+  /** A new tab or search starts again from the first rows. */
+  function choose(next: Tab) {
+    setTab(next);
+    setLimit(ROWS);
+  }
   const inactiveCount = items.filter((i) => !i.active).length;
 
   function toggleActive(item: CatalogRow) {
@@ -77,7 +84,6 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
         return;
       }
       toast.success(item.active ? `${item.name} deactivated.` : `${item.name} is back on the price list.`);
-      router.refresh();
     });
   }
 
@@ -88,11 +94,11 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Type">
-          <button type="button" role="radio" aria-checked={tab === "all"} className={chip(tab === "all")} onClick={() => setTab("all")}>
+          <button type="button" role="radio" aria-checked={tab === "all"} className={chip(tab === "all")} onClick={() => choose("all")}>
             All
           </button>
           {TYPES.map((t) => (
-            <button key={t} type="button" role="radio" aria-checked={tab === t} className={chip(tab === t)} onClick={() => setTab(t)}>
+            <button key={t} type="button" role="radio" aria-checked={tab === t} className={chip(tab === t)} onClick={() => choose(t)}>
               {ITEM_TYPE_LABEL[t]}
             </button>
           ))}
@@ -101,14 +107,14 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
             role="radio"
             aria-checked={tab === "parasite"}
             className={chip(tab === "parasite")}
-            onClick={() => setTab("parasite")}
+            onClick={() => choose("parasite")}
           >
             {PARASITE_NAME}
           </button>
         </div>
         <div className="relative min-w-48 flex-1">
           <SearchIcon className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="bg-white pl-8" placeholder="Search by name or barcode" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Input className="bg-white pl-8" placeholder="Search by name or barcode" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(ROWS); }} />
         </div>
         {inactiveCount > 0 && (
           <label className="flex items-center gap-2 text-sm">
@@ -136,7 +142,7 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
             </tr>
           </thead>
           <tbody className="divide-y">
-            {shown.map((i) => (
+            {shown.slice(0, limit).map((i) => (
               <tr key={i.id} className={i.active ? "" : "bg-zinc-50 text-muted-foreground"}>
                 <td className="min-w-48 px-4 py-2 font-medium whitespace-normal">
                   {i.name} {!i.active && <Badge variant="outline">Deactivated</Badge>}
@@ -183,6 +189,14 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
           </tbody>
         </table>
       </div>
+      {shown.length > limit && (
+        <div className="flex items-center justify-center gap-3 text-sm text-muted-foreground">
+          Showing {limit} of {shown.length}
+          <Button variant="outline" size="sm" onClick={() => setLimit(limit + ROWS)}>
+            Show more
+          </Button>
+        </div>
+      )}
 
       {editing !== null && (
         <ItemDialog
@@ -217,7 +231,6 @@ function ItemDialog({
   defaultParasiteControl: boolean;
   onClose: () => void;
 }) {
-  const router = useRouter();
   const [saving, startSaving] = useTransition();
   const [values, setValues] = useState<CatalogItemInput>({
     name: item?.name ?? "",
@@ -262,7 +275,6 @@ function ItemDialog({
       }
       toast.success(item ? `${values.name} saved.` : `${values.name} added to the price list.`);
       onClose();
-      router.refresh();
     });
   }
 

@@ -11,6 +11,7 @@ export type CatalogResult = { ok: true } | { error: string; field?: keyof Catalo
 
 function refresh() {
   revalidatePath("/admin/catalog");
+  revalidatePath("/reception/prices");
   // Price-list pickers on the vet's visit form and reception's checkout.
   revalidatePath("/vet", "layout");
   revalidatePath("/reception", "layout");
