@@ -37,7 +37,7 @@ export type CatalogRow = {
   max_kg: number | null;
   /** Dosed by weight: one unit per this many kg. */
   kg_per_unit: number | null;
-  /** Deworming, tick or flea treatment: listed in its own tab, whatever its type. */
+  /** Deworming, tick or flea treatment: shown as its own type. `type` still says how it is billed and reminded. */
   parasite_control: boolean;
 };
 
@@ -47,12 +47,10 @@ type Tab = ItemType | "all" | "parasite";
 const TYPES: ItemType[] = ["service", "vaccine", "medication", "product"];
 /** Singular names for the type column and the form. */
 const TYPE_NAME: Record<ItemType, string> = { service: "Service", vaccine: "Vaccine", medication: "Medication", product: "Product" };
+const PARASITE_NAME = "Deworming, ticks & fleas";
 
-/**
- * Price list with a type filter, search, and add / edit / deactivate.
- * `readOnly` (reception): prices only, without costs, margins or any change.
- */
-export function CatalogTable({ items, readOnly = false }: { items: CatalogRow[]; readOnly?: boolean }) {
+/** Price list with a type filter, search, and add / edit / deactivate (admins and reception). */
+export function CatalogTable({ items }: { items: CatalogRow[] }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
@@ -64,7 +62,7 @@ export function CatalogTable({ items, readOnly = false }: { items: CatalogRow[];
     const q = query.trim().toLowerCase();
     return items.filter(
       (i) =>
-        (tab === "all" || (tab === "parasite" ? i.parasite_control : i.type === tab)) &&
+        (tab === "all" || tab === (i.parasite_control ? "parasite" : i.type)) &&
         (showInactive || i.active) &&
         (!q || i.name.toLowerCase().includes(q) || i.price_group?.toLowerCase().includes(q) || i.barcode?.toLowerCase() === q),
     );
@@ -105,7 +103,7 @@ export function CatalogTable({ items, readOnly = false }: { items: CatalogRow[];
             className={chip(tab === "parasite")}
             onClick={() => setTab("parasite")}
           >
-            Deworming, ticks &amp; fleas
+            {PARASITE_NAME}
           </button>
         </div>
         <div className="relative min-w-48 flex-1">
@@ -118,11 +116,9 @@ export function CatalogTable({ items, readOnly = false }: { items: CatalogRow[];
             Show deactivated ({inactiveCount})
           </label>
         )}
-        {!readOnly && (
-          <Button onClick={() => setEditing("new")}>
-            <PlusIcon /> Add item
-          </Button>
-        )}
+        <Button onClick={() => setEditing("new")}>
+          <PlusIcon /> Add item
+        </Button>
       </div>
 
       <div className="overflow-x-auto rounded-xl border bg-white">
@@ -132,26 +128,22 @@ export function CatalogTable({ items, readOnly = false }: { items: CatalogRow[];
               <th className="px-4 py-2 font-medium">Name</th>
               <th className="px-4 py-2 font-medium">Type</th>
               <th className="px-4 py-2 text-right font-medium">Price</th>
-              {!readOnly && (
-                <>
-                  <th className="px-4 py-2 text-right font-medium">Cost</th>
-                  <th className="px-4 py-2 text-right font-medium">Margin</th>
-                </>
-              )}
+              <th className="px-4 py-2 text-right font-medium">Cost</th>
+              <th className="px-4 py-2 text-right font-medium">Margin</th>
               <th className="px-4 py-2 font-medium">Unit</th>
               <th className="px-4 py-2 font-medium">Valid for</th>
-              {!readOnly && <th className="w-48" />}
+              <th className="w-48" />
             </tr>
           </thead>
           <tbody className="divide-y">
             {shown.map((i) => (
               <tr key={i.id} className={i.active ? "" : "bg-zinc-50 text-muted-foreground"}>
-                <td className="px-4 py-2 font-medium">
+                <td className="min-w-48 px-4 py-2 font-medium whitespace-normal">
                   {i.name} {!i.active && <Badge variant="outline">Deactivated</Badge>}
                   {i.barcode && <span className="block text-xs font-normal text-muted-foreground tabular-nums">{i.barcode}</span>}
                 </td>
                 <td className="px-4 py-2">
-                  {TYPE_NAME[i.type]}
+                  {i.parasite_control ? PARASITE_NAME : TYPE_NAME[i.type]}
                   {i.species && <span className="text-muted-foreground"> · {i.species === "dog" ? "Dogs" : "Cats"} only</span>}
                   {i.price_group && (
                     <span className="block text-xs text-muted-foreground">
@@ -165,31 +157,25 @@ export function CatalogTable({ items, readOnly = false }: { items: CatalogRow[];
                   )}
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.price)}</td>
-                {!readOnly && (
-                  <>
-                    <td className="px-4 py-2 text-right tabular-nums">{i.cost === null ? "—" : formatMoney(i.cost)}</td>
-                    <td className={"px-4 py-2 text-right tabular-nums " + (i.cost !== null && i.cost > i.price ? "text-destructive" : "")}>
-                      {i.cost === null ? "—" : formatMoney(i.price - i.cost)}
-                    </td>
-                  </>
-                )}
+                <td className="px-4 py-2 text-right tabular-nums">{i.cost === null ? "—" : formatMoney(i.cost)}</td>
+                <td className={"px-4 py-2 text-right tabular-nums " + (i.cost !== null && i.cost > i.price ? "text-destructive" : "")}>
+                  {i.cost === null ? "—" : formatMoney(i.price - i.cost)}
+                </td>
                 <td className="px-4 py-2">{i.unit || "—"}</td>
                 <td className="px-4 py-2">{i.vaccine_valid_days ? `${i.vaccine_valid_days} days` : "—"}</td>
-                {!readOnly && (
-                  <td className="px-4 py-1.5 text-right whitespace-nowrap">
-                    <Button variant="ghost" size="sm" onClick={() => setEditing(i)} disabled={pending}>
-                      <PencilIcon /> Edit
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => toggleActive(i)} disabled={pending}>
-                      {i.active ? "Deactivate" : "Activate"}
-                    </Button>
-                  </td>
-                )}
+                <td className="px-4 py-1.5 text-right whitespace-nowrap">
+                  <Button variant="ghost" size="sm" onClick={() => setEditing(i)} disabled={pending}>
+                    <PencilIcon /> Edit
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => toggleActive(i)} disabled={pending}>
+                    {i.active ? "Deactivate" : "Activate"}
+                  </Button>
+                </td>
               </tr>
             ))}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={readOnly ? 5 : 8} className="px-4 py-6 text-center text-muted-foreground">
+                <td colSpan={8} className="px-4 py-6 text-center text-muted-foreground">
                   No items match.
                 </td>
               </tr>
@@ -255,6 +241,13 @@ function ItemDialog({
     setError(null);
   }
 
+  /** A deworming, tick or flea item keeps its own type underneath (Antikyste stays a vaccine for its reminders). */
+  function chooseType(choice: ItemType | "parasite") {
+    const own = item && item.type !== "service" ? item.type : "product";
+    setValues((v) => ({ ...v, type: choice === "parasite" ? own : choice, parasiteControl: choice === "parasite" }));
+    setError(null);
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
     startSaving(async () => {
@@ -291,12 +284,18 @@ function ItemDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="item-type">Type</Label>
-              <select id="item-type" className={SELECT_CLASS} value={values.type} onChange={(e) => set("type", e.target.value as ItemType)}>
+              <select
+                id="item-type"
+                className={SELECT_CLASS}
+                value={values.parasiteControl ? "parasite" : values.type}
+                onChange={(e) => chooseType(e.target.value as ItemType | "parasite")}
+              >
                 {TYPES.map((t) => (
                   <option key={t} value={t}>
                     {TYPE_NAME[t]}
                   </option>
                 ))}
+                <option value="parasite">{PARASITE_NAME}</option>
               </select>
             </div>
             <div className="space-y-1.5">
@@ -370,10 +369,6 @@ function ItemDialog({
               </div>
             )}
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={values.parasiteControl} onChange={(e) => set("parasiteControl", e.target.checked)} />
-            Deworming, tick or flea treatment
-          </label>
           <div className="space-y-3 rounded-lg border p-3">
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={byWeight} onChange={(e) => setByWeight(e.target.checked)} />
@@ -424,8 +419,8 @@ function ItemDialog({
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            The cost is what the clinic pays for one {values.unit.trim() || "unit"}. Only admins see it; a new cost counts for
-            items billed from now on.
+            The cost is what the clinic pays for one {values.unit.trim() || "unit"}. A new cost counts for items billed from
+            now on.
             {values.type === "vaccine" && " The next due date of a dose is the date given plus the valid days."}
           </p>
 

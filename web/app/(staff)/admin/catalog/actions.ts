@@ -18,11 +18,11 @@ function refresh() {
 }
 
 /**
- * Adds a price-list item (id null) or changes one (admin only; the database enforces it too).
+ * Adds a price-list item (id null) or changes one (admins and reception; the database enforces it too).
  * A new price applies to lines added from now on; bills already made keep the price they had.
  */
 export async function saveCatalogItem(id: string | null, input: CatalogItemInput): Promise<CatalogResult> {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "reception"]);
   if (id !== null && !isUuid(id)) return { error: "Unknown item." };
   const parsed = catalogItemSchema.safeParse(input);
   if (!parsed.success) {
@@ -76,7 +76,7 @@ export async function saveCatalogItem(id: string | null, input: CatalogItemInput
  * Items are never deleted, because past bills point to them.
  */
 export async function setCatalogItemActive(id: string, active: boolean): Promise<CatalogResult> {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "reception"]);
   if (!isUuid(id)) return { error: "Unknown item." };
 
   const supabase = await createClient();

@@ -63,7 +63,7 @@ export const catalogItemSchema = z
     name: z.string().trim().min(1, "Enter the name.").max(100, "Keep the name under 100 characters."),
     type: z.enum(["service", "vaccine", "medication", "product"], { error: "Choose the type." }),
     price: money("The price").refine((v) => v <= 100_000, "The price is too large."),
-    /** What the clinic pays for one unit (admin only, for profit). Empty: no cost entered. */
+    /** What the clinic pays for one unit (for profit). Empty: no cost entered. */
     cost: z
       .string()
       .trim()
@@ -73,7 +73,7 @@ export const catalogItemSchema = z
     unit: z.string().trim().max(30, "Keep the unit under 30 characters."),
     /** Which animal the item is for; "" means both. */
     species: z.enum(["", "dog", "cat"]),
-    /** Shown in the price list's "Deworming, ticks & fleas" tab. */
+    /** Shown in the price list as the type "Deworming, ticks & fleas", instead of `type`. */
     parasiteControl: z.boolean(),
     validDays: z
       .string()
