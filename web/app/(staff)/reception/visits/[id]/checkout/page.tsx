@@ -186,6 +186,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
             items={items ?? []}
             catalog={catalog}
             patient={{ species: visit.pet.species, ...weight }}
+            allowCustom
             emptyText="The vet did not bill anything. Add items from the price list."
             note="Items added here, e.g. food bought at the counter, go on the same bill. The pencil changes a line's quantity or discount."
           />

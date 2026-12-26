@@ -39,6 +39,14 @@ export const paymentSchema = z.object({
 });
 export type PaymentInput = z.input<typeof paymentSchema>;
 
+/** A bill line typed by reception, for something that is not on the price list. */
+export const customLineSchema = z.object({
+  description: z.string().trim().min(1, "Enter what the item is.").max(100, "Keep the name under 100 characters."),
+  price: money("The price").refine((v) => v > 0, "The price must be more than 0.").refine((v) => v <= 100_000, "The price is too large."),
+  qty: z.number().positive("Quantity must be more than 0.").max(1000, "Quantity is too large."),
+});
+export type CustomLineInput = z.input<typeof customLineSchema>;
+
 /** Changing a bill line: quantity and discount (an amount in USD off the line). */
 export const lineEditSchema = z.object({
   qty: z.number().positive("Quantity must be more than 0.").max(1000, "Quantity is too large."),

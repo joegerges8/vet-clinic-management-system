@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { addInvoiceItem, removeInvoiceItem, updateInvoiceItem, type BillResult } from "@/app/bill-actions";
+import { addCustomInvoiceItem, addInvoiceItem, removeInvoiceItem, updateInvoiceItem, type BillResult } from "@/app/bill-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -102,6 +102,80 @@ function WeightPriced({
   );
 }
 
+/** Reception: a line with a typed name and price, for something that is not on the price list. */
+function CustomItem({ visitId, run }: { visitId: string; run: ReturnType<typeof useBillAction>["run"] }) {
+  const [name, setName] = useState("");
+  const [price, setPrice] = useState("");
+  const [qty, setQty] = useState("1");
+
+  function add() {
+    run(
+      () => addCustomInvoiceItem(visitId, { description: name, price, qty: Number(qty.replace(",", ".")) }),
+      `${name.trim()} added.`,
+      () => {
+        setName("");
+        setPrice("");
+        setQty("1");
+      },
+    );
+  }
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    add();
+  };
+
+  return (
+    <div className="space-y-2 border-t pt-3" role="group" aria-label="Custom item">
+      <p className="text-sm font-medium">
+        Custom item <span className="font-normal text-muted-foreground">(not on the price list, only for this bill)</span>
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="w-20 space-y-1.5">
+          <Label htmlFor="custom-qty">Qty</Label>
+          <Input
+            id="custom-qty"
+            inputMode="decimal"
+            className="bg-white"
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+        </div>
+        <div className="min-w-56 flex-1 space-y-1.5">
+          <Label htmlFor="custom-name">Name</Label>
+          <Input
+            id="custom-name"
+            className="bg-white"
+            placeholder="What is it?"
+            autoComplete="off"
+            maxLength={100}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+        </div>
+        <div className="w-28 space-y-1.5">
+          <Label htmlFor="custom-price">Price (USD)</Label>
+          <Input
+            id="custom-price"
+            inputMode="decimal"
+            className="bg-white text-right"
+            placeholder="0.00"
+            autoComplete="off"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+        </div>
+        <Button type="button" onClick={add} disabled={!name.trim() || !price.trim()}>
+          <PlusIcon /> Add
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{children}</p>;
 }
@@ -123,6 +197,7 @@ export function BillEditor({
   emptyText = "Nothing on the bill yet.",
   note,
   patient,
+  allowCustom = false,
 }: {
   visitId: string;
   readOnly: boolean;
@@ -133,6 +208,8 @@ export function BillEditor({
   note?: string;
   /** Species and latest weight: services priced by weight (shower, neutering...) then show the patient's price. */
   patient?: PricingPatient;
+  /** Reception's checkout: also offer a line with a typed name and price. */
+  allowCustom?: boolean;
 }) {
   const { pending, run } = useBillAction();
   // What was typed or scanned into the item search.
@@ -415,6 +492,7 @@ export function BillEditor({
           )}
           {search.trim() !== "" && matches.length === 0 && <p className="text-sm text-muted-foreground">No item on the price list matches.</p>}
           {note && <p className="text-xs text-muted-foreground">{note}</p>}
+          {allowCustom && <CustomItem visitId={visitId} run={run} />}
         </fieldset>
       )}
     </div>

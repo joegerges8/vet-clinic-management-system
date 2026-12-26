@@ -4,7 +4,15 @@ import { revalidatePath } from "next/cache";
 
 import { requireRole } from "@/lib/auth";
 import { addBillLine, editableVisit } from "@/lib/bill";
-import { cents, lineEditSchema, paymentSchema, type LineEditInput, type PaymentInput } from "@/lib/billing";
+import {
+  cents,
+  customLineSchema,
+  lineEditSchema,
+  paymentSchema,
+  type CustomLineInput,
+  type LineEditInput,
+  type PaymentInput,
+} from "@/lib/billing";
 import { isUuid } from "@/lib/owner";
 import { createClient } from "@/lib/supabase/server";
 import { invoiceItemSchema, type InvoiceItemInput } from "@/lib/vet";
@@ -40,6 +48,35 @@ export async function addInvoiceItem(visitId: string, input: InvoiceItemInput): 
 
   const billError = await addBillLine(supabase, visitId, parsed.data.catalogItemId, parsed.data.qty);
   if (billError) return billError;
+
+  refresh(visitId, found.visit.owner_id);
+  return { ok: true };
+}
+
+/**
+ * Adds a line with a typed name and price (reception), for something that is not on the price list.
+ * It is only on this bill; reports count it under "Other items", without a cost.
+ */
+export async function addCustomInvoiceItem(visitId: string, input: CustomLineInput): Promise<BillResult> {
+  await requireRole(["reception"]);
+  if (!isUuid(visitId)) return { error: "Unknown visit." };
+  const parsed = customLineSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+
+  const supabase = await createClient();
+  const found = await editableVisit(supabase, visitId);
+  if ("error" in found) return found;
+
+  const { error } = await supabase.from("invoice_items").insert({
+    visit_id: visitId,
+    description: parsed.data.description,
+    unit_price: parsed.data.price,
+    qty: cents(parsed.data.qty),
+  });
+  if (error) {
+    console.error("addCustomInvoiceItem failed", error);
+    return { error: `The item could not be added to the bill. ${TRY_AGAIN}` };
+  }
 
   refresh(visitId, found.visit.owner_id);
   return { ok: true };
