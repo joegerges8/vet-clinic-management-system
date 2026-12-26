@@ -1105,6 +1105,7 @@ export type Database = {
           cancel_reason: string | null
           closed_at: string | null
           consultation_started_at: string | null
+          counter_sale: boolean
           created_by: string | null
           doctor_id: string | null
           id: string
@@ -1124,6 +1125,7 @@ export type Database = {
           cancel_reason?: string | null
           closed_at?: string | null
           consultation_started_at?: string | null
+          counter_sale?: boolean
           created_by?: string | null
           doctor_id?: string | null
           id?: string
@@ -1142,6 +1144,7 @@ export type Database = {
           cancel_reason?: string | null
           closed_at?: string | null
           consultation_started_at?: string | null
+          counter_sale?: boolean
           created_by?: string | null
           doctor_id?: string | null
           id?: string

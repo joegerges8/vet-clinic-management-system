@@ -85,6 +85,7 @@ export async function loadDashboard(supabase: Client, today: string): Promise<Da
     supabase
       .from("visits")
       .select("id, status, reason, arrived_at, pet:pets(name, species), owner:owners(first_name, last_name), doctor:doctors(name)")
+      .eq("counter_sale", false) // food bought at the counter is revenue, not a visit
       .gte("arrived_at", dayStart)
       .lt("arrived_at", dayEnd)
       .order("arrived_at"),
@@ -96,7 +97,7 @@ export async function loadDashboard(supabase: Client, today: string): Promise<Da
       .lt("scheduled_at", dayEnd),
     supabase.from("pets").select("id", { count: "exact", head: true }).is("deceased_at", null),
     allRows<{ pet_id: string }>((from, to) =>
-      supabase.from("visits").select("pet_id").gte("arrived_at", thisMonthFrom).neq("status", "cancelled").range(from, to),
+      supabase.from("visits").select("pet_id").gte("arrived_at", thisMonthFrom).neq("status", "cancelled").eq("counter_sale", false).range(from, to),
     ),
     allRows<{ amount: number; paid_at: string }>((from, to) =>
       supabase.from("payments").select("amount, paid_at").gte("paid_at", chartFrom).order("id").range(from, to),
@@ -117,7 +118,8 @@ export async function loadDashboard(supabase: Client, today: string): Promise<Da
         .select("id", { count: "exact", head: true })
         .gte("arrived_at", monthStart(m))
         .lt("arrived_at", monthStart(addMonths(m, 1)))
-        .neq("status", "cancelled"),
+        .neq("status", "cancelled")
+        .eq("counter_sale", false),
     ),
   ]);
   const failed = [todayVisits, appointmentsLeft, patients, owing, ...visitCounts].find((r) => r.error)?.error;

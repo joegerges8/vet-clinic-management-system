@@ -64,18 +64,24 @@ function BoardCard({ visit: v, now }: { visit: BoardVisit; now: number | null })
       <Link href={`/customers/${v.ownerId}`} className="block rounded-t-lg px-3 pt-2 pb-1 hover:bg-zinc-50">
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-medium">
-            {v.petName} <span className="text-xs font-normal text-muted-foreground">({v.species})</span>
+            {v.counterSale ? (
+              v.ownerName
+            ) : (
+              <>
+                {v.petName} <span className="text-xs font-normal text-muted-foreground">({v.species})</span>
+              </>
+            )}
           </span>
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             {label} {formatTime(since)}
             {now !== null && <span className="ml-1 font-medium text-foreground">· {minutesSince(since, now)}</span>}
           </span>
         </div>
-        <div className="text-sm text-muted-foreground">{v.ownerName}</div>
+        {!v.counterSale && <div className="text-sm text-muted-foreground">{v.ownerName}</div>}
         <div className="mt-1 line-clamp-2 text-sm">{v.reason}</div>
         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
           {v.doctorName && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-900">Dr {v.doctorName}</span>}
-          {v.allergies && (
+          {v.allergies && !v.counterSale && (
             <span className="inline-flex items-center gap-1 rounded bg-red-50 px-1.5 py-0.5 text-red-800">
               <TriangleAlertIcon className="size-3" /> {v.allergies}
             </span>
@@ -83,7 +89,7 @@ function BoardCard({ visit: v, now }: { visit: BoardVisit; now: number | null })
         </div>
       </Link>
       <div className="flex items-center justify-end gap-1 px-1 pb-1">
-        <CancelVisitDialog visitId={v.id} petName={v.petName} />
+        <CancelVisitDialog visitId={v.id} petName={v.counterSale ? v.ownerName : v.petName} what={v.counterSale ? "bill" : "visit"} />
         {v.status === "ready_for_payment" && (
           <Link href={`/reception/visits/${v.id}/checkout`} className={buttonVariants({ size: "sm" })}>
             <ReceiptTextIcon /> Checkout · {formatMoney(v.balance)}

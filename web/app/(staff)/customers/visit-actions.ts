@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { isUuid } from "@/lib/owner";
 import { createClient } from "@/lib/supabase/server";
-import { OPEN_STATUSES } from "@/lib/visit";
+import { COUNTER_SALE_REASON, OPEN_STATUSES } from "@/lib/visit";
 
 const openVisitSchema = z.object({
   petId: z.string().refine(isUuid, "Unknown pet."),
@@ -52,6 +52,44 @@ export async function openVisit(input: OpenVisitInput): Promise<OpenVisitResult>
   revalidatePath(`/customers/${pet.owner_id}`);
   revalidatePath("/reception");
   revalidatePath("/vet");
+  return { id: data.id };
+}
+
+/**
+ * Opens a bill for something bought at the counter, without a visit (reception). It starts at "ready to pay",
+ * so no vet sees it. A customer has one open bill at a time: opening again returns that one.
+ */
+export async function openBill(petId: string): Promise<OpenVisitResult> {
+  await requireRole(["reception"]);
+  if (!isUuid(petId)) return { error: "Unknown pet." };
+
+  const supabase = await createClient();
+  const { data: pet } = await supabase.from("pets").select("owner_id").eq("id", petId).maybeSingle();
+  if (!pet) return { error: "Unknown pet." };
+
+  const { data, error } = await supabase
+    .from("visits")
+    .insert({ pet_id: petId, owner_id: pet.owner_id, reason: COUNTER_SALE_REASON, status: "ready_for_payment", counter_sale: true })
+    .select("id")
+    .single();
+
+  if (error?.code === "23505") {
+    const { data: current } = await supabase
+      .from("visits")
+      .select("id")
+      .eq("owner_id", pet.owner_id)
+      .eq("counter_sale", true)
+      .in("status", OPEN_STATUSES)
+      .maybeSingle();
+    if (current) return { id: current.id };
+  }
+  if (error || !data) {
+    console.error("openBill failed", error);
+    return { error: "The bill could not be opened. Try again, or ask the administrator." };
+  }
+
+  revalidatePath(`/customers/${pet.owner_id}`);
+  revalidatePath("/reception");
   return { id: data.id };
 }
 

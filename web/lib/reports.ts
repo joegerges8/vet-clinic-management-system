@@ -55,6 +55,8 @@ export const dayOf = (iso: string) => beirutDay.format(new Date(iso));
 export type ReportVisit = {
   id: string;
   status: VisitStatus;
+  /** A bill opened at the counter, without a visit. */
+  counter_sale: boolean;
   reason: string;
   arrived_at: string;
   receipt_no: string | null;
@@ -150,6 +152,7 @@ export async function loadReport(
     allRows<{
       id: string;
       status: VisitStatus;
+      counter_sale: boolean;
       reason: string;
       arrived_at: string;
       receipt_no: string | null;
@@ -172,7 +175,7 @@ export async function loadReport(
         supabase
           .from("visits")
           .select(
-            "id, status, reason, arrived_at, receipt_no, pet_id, pet:pets(name), owner:owners(first_name, last_name), doctor:doctors(name), " +
+            "id, status, counter_sale, reason, arrived_at, receipt_no, pet_id, pet:pets(name), owner:owners(first_name, last_name), doctor:doctors(name), " +
               "invoice_items(catalog_item_id, description, qty, discount, line_total, created_at, catalog_item:catalog_items(name, type)), payments(amount)",
           )
           .gte("arrived_at", period.from)
@@ -270,7 +273,7 @@ export async function loadReport(
     }
 
     if (counted) {
-      const name = v.doctor?.name ? `Dr ${v.doctor.name}` : "No vet chosen";
+      const name = v.counter_sale ? "Counter sales" : v.doctor?.name ? `Dr ${v.doctor.name}` : "No vet chosen";
       const d = byDoctor.get(name) ?? { visits: 0, billed: 0, cost: 0 };
       d.visits++;
       d.billed += total;
@@ -281,6 +284,7 @@ export async function loadReport(
     return {
       id: v.id,
       status: v.status,
+      counter_sale: v.counter_sale,
       reason: v.reason,
       arrived_at: v.arrived_at,
       receipt_no: v.receipt_no,
@@ -341,10 +345,11 @@ export async function loadReport(
       })
       .filter((m) => m.count > 0),
     totals: {
-      visits: active.length,
+      // Bills opened at the counter without a visit count as money, not as visits or patients.
+      visits: active.filter((v) => !v.counter_sale).length,
       cancelled: visits.length - active.length,
       notClosed: active.filter((v) => v.status !== "closed").length,
-      patients: new Set(activeRows.map((v) => v.pet_id)).size,
+      patients: new Set(activeRows.filter((v) => !v.counter_sale).map((v) => v.pet_id)).size,
       billed,
       discounts: cents(discounts),
       itemCosts,

@@ -36,7 +36,7 @@ export default async function PrintVisitPage({ params, searchParams }: PageProps
       supabase
         .from("visits")
         .select(
-          "id, status, reason, arrived_at, ready_at, closed_at, receipt_no, pet_id, doctor:doctors(name), pet:pets(name, species, breed), owner:owners(first_name, last_name, phone), consultation:consultations(follow_up_days, owner_advice)",
+          "id, status, counter_sale, reason, arrived_at, ready_at, closed_at, receipt_no, pet_id, doctor:doctors(name), pet:pets(name, species, breed), owner:owners(first_name, last_name, phone), consultation:consultations(follow_up_days, owner_advice)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -70,7 +70,9 @@ export default async function PrintVisitPage({ params, searchParams }: PageProps
   // Next appointment if booked; otherwise the vet's "come back in X days".
   const followUp = visit.consultation?.follow_up_days;
   const visitDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(new Date(visit.ready_at ?? visit.arrived_at));
-  const next = nextAppointment
+  const next = visit.counter_sale
+    ? null
+    : nextAppointment
     ? `${formatDate(nextAppointment.scheduled_at)} at ${formatTime(nextAppointment.scheduled_at)}`
     : followUp
       ? `Please come back around ${formatDate(addDays(visitDay, followUp))} (in ${followUp} days). Call us to book.`
@@ -126,9 +128,11 @@ export default async function PrintVisitPage({ params, searchParams }: PageProps
               {owner}
               {ownerPhone && !small && <span className="text-zinc-600"> · {ownerPhone}</span>}
             </Row>
-            <Row label="Pet" small={small}>
-              {pet}
-            </Row>
+            {!visit.counter_sale && (
+              <Row label="Pet" small={small}>
+                {pet}
+              </Row>
+            )}
             {visit.doctor?.name && (
               <Row label="Vet" small={small}>
                 Dr {visit.doctor.name}

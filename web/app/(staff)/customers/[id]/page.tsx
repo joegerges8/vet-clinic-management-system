@@ -21,6 +21,7 @@ import { OldVaccineDialog } from "../../vet/old-vaccine-dialog";
 import { VisitRecord } from "../../vet/visits/[id]/patient-panel";
 
 import { CancelVisitDialog } from "../cancel-visit-dialog";
+import { OpenBillButton } from "../open-bill-button";
 import { OpenVisitDialog } from "../open-visit-dialog";
 import { VisitSummaryRow } from "../visit-summary-row";
 
@@ -44,7 +45,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
     supabase
       .from("visits")
       .select(
-        "id, pet_id, status, reason, cancel_reason, arrived_at, pet:pets(name), doctor:doctors(name), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions), invoice_items(description, qty, line_total), payments(amount)",
+        "id, pet_id, status, counter_sale, reason, cancel_reason, arrived_at, pet:pets(name), doctor:doctors(name), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions), invoice_items(description, qty, line_total), payments(amount)",
       )
       .eq("owner_id", id)
       .order("arrived_at", { ascending: false })
@@ -78,8 +79,12 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
   }));
   // A pet with an open visit shows its status instead of the "Open visit" button.
   const openVisitOf = new Map(
-    (visits ?? []).filter((v) => OPEN_STATUSES.includes(v.status)).map((v) => [v.pet_id, { id: v.id, status: v.status }]),
+    (visits ?? [])
+      .filter((v) => OPEN_STATUSES.includes(v.status) && !v.counter_sale)
+      .map((v) => [v.pet_id, { id: v.id, status: v.status }]),
   );
+  // A bill opened at the counter, without a visit, that is not closed yet.
+  const hasOpenBill = (visits ?? []).some((v) => v.counter_sale && OPEN_STATUSES.includes(v.status));
   const today = todayInBeirut();
 
   // Total and balance per visit, worked out the same way as the visit_balance view
@@ -159,6 +164,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                 </div>
                 {pet.allergies && <Badge variant="destructive">Allergies: {pet.allergies}</Badge>}
                 {pet.deceased_at && <Badge variant="outline">Died {formatDate(pet.deceased_at)}</Badge>}
+                {isReception && !pet.deceased_at && !openVisitOf.has(pet.id) && <OpenBillButton petId={pet.id} hasOpenBill={hasOpenBill} />}
                 {!pet.deceased_at &&
                   (openVisitOf.has(pet.id) ? (
                     <span className="flex items-center gap-1">
@@ -281,7 +287,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                         <span className="text-xs text-muted-foreground">Reason</span>
                         <p className="whitespace-pre-line">{visitReason(v.reason)}</p>
                       </div>
-                      <VisitRecord visit={v} />
+                      {!v.counter_sale && <VisitRecord visit={v} />}
                       {v.invoice_items.length > 0 && (
                         <div className="border-t pt-3">
                           <span className="text-xs text-muted-foreground">Bill</span>
@@ -318,7 +324,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                   return (
                     <VisitSummaryRow
                       key={v.id}
-                      title={`${v.pet?.name ?? "Visit"} — ${formatDate(v.arrived_at)}`}
+                      title={`${v.counter_sale ? "Counter sale" : (v.pet?.name ?? "Visit")} — ${formatDate(v.arrived_at)}`}
                       description={`${formatTime(v.arrived_at)}${v.doctor?.name ? ` · Dr ${v.doctor.name}` : ""}`}
                       summary={summary}
                     >
@@ -326,7 +332,9 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                         {formatDate(v.arrived_at)}
                         <span className="ml-1 text-xs text-muted-foreground">{formatTime(v.arrived_at)}</span>
                       </TableCell>
-                      <TableCell className="font-medium">{v.pet?.name}</TableCell>
+                      <TableCell className="font-medium">
+                        {v.counter_sale ? <span className="text-muted-foreground">—</span> : v.pet?.name}
+                      </TableCell>
                       <TableCell className="max-w-48 truncate" title={visitReason(v.reason)}>
                         {visitReason(v.reason)}
                       </TableCell>

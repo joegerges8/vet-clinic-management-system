@@ -195,6 +195,7 @@ export function BillEditor({
   note,
   patient,
   allowCustom = false,
+  quickServices = true,
 }: {
   visitId: string;
   readOnly: boolean;
@@ -207,6 +208,8 @@ export function BillEditor({
   patient?: PricingPatient;
   /** Reception's checkout: also offer a line with a typed name and price. */
   allowCustom?: boolean;
+  /** One-click buttons for common services; off for a counter sale, where items are searched or scanned. */
+  quickServices?: boolean;
 }) {
   const { pending, run } = useBillAction();
   // What was typed or scanned into the item search.
@@ -427,7 +430,7 @@ export function BillEditor({
         <fieldset className="space-y-3 rounded-lg border bg-zinc-50/60 p-3" disabled={pending}>
           <legend className="px-1 text-sm font-medium">Add to the bill</legend>
           {patient && byWeight.length > 0 && <WeightPriced patient={patient} prices={byWeight} onAdd={(id) => add(id, 1)} />}
-          {services.length > 0 && (
+          {quickServices && services.length > 0 && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Quick add services">
               {services.slice(0, 6).map((s) => (
                 <button

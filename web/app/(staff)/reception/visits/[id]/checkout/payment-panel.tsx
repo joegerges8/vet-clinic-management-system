@@ -33,6 +33,7 @@ export function PaymentPanel({
   balance,
   payments,
   receiptNo,
+  counterSale,
 }: {
   visitId: string;
   status: VisitStatus;
@@ -41,6 +42,8 @@ export function PaymentPanel({
   balance: number;
   payments: PanelPayment[];
   receiptNo: string | null;
+  /** A bill without a visit: there is no visit summary to print. */
+  counterSale: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -78,9 +81,11 @@ export function PaymentPanel({
       <a href={printHref(visitId, "receipt")} target="_blank" rel="noopener" className={linkButton}>
         <ReceiptTextIcon className="size-4" /> {receiptNo ? "Print receipt" : "Print bill"}
       </a>
-      <a href={printHref(visitId, "summary")} target="_blank" rel="noopener" className={linkButton}>
-        <FileTextIcon className="size-4" /> Print visit summary
-      </a>
+      {!counterSale && (
+        <a href={printHref(visitId, "summary")} target="_blank" rel="noopener" className={linkButton}>
+          <FileTextIcon className="size-4" /> Print visit summary
+        </a>
+      )}
     </>
   );
 

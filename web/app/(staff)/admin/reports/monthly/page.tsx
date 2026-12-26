@@ -82,7 +82,7 @@ export default async function MonthlyReportPage({ searchParams }: PageProps<"/ad
     if (v.status === "cancelled") continue;
     const row = perDay.get(dayOf(v.arrived_at));
     if (!row) continue;
-    row.visits++;
+    if (!v.counter_sale) row.visits++;
     row.billed += v.total;
     row.cost += v.cost;
   }

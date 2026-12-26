@@ -17,6 +17,7 @@ import { addDays, type CatalogOption } from "@/lib/vet";
 import { cents } from "@/lib/billing";
 import { EDITABLE_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL, visitReason } from "@/lib/visit";
 
+import { CancelVisitDialog } from "../../../../customers/cancel-visit-dialog";
 import { PaymentPanel } from "./payment-panel";
 
 export const metadata: Metadata = { title: "Checkout" };
@@ -25,6 +26,7 @@ export const metadata: Metadata = { title: "Checkout" };
  * Checkout: what the vet did, the vet's message, and the bill, which reception can still change
  * (add from the price list, quantity, discount, remove lines) until the visit is closed;
  * then payments, printing and closing the visit.
+ * A counter sale (bill without a visit) uses the same page without the medical parts.
  */
 export default async function CheckoutPage({ params }: PageProps<"/reception/visits/[id]/checkout">) {
   const { id } = await params;
@@ -44,7 +46,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
       supabase
         .from("visits")
         .select(
-          "id, status, reason, arrived_at, ready_at, receipt_no, owner_id, pet_id, doctor_id, doctor:doctors(name), pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis, follow_up_days, reception_message)",
+          "id, status, counter_sale, reason, arrived_at, ready_at, receipt_no, owner_id, pet_id, doctor_id, doctor:doctors(name), pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis, follow_up_days, reception_message)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -115,6 +117,8 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
     kgPerUnit: c.kg_per_unit,
   }));
   const c = visit.consultation;
+  const sale = visit.counter_sale;
+  const ownerName = `${visit.owner.first_name} ${visit.owner.last_name}`;
   const editable = EDITABLE_STATUSES.includes(visit.status);
   // Same sums as the visit_balance view, from the rows already loaded.
   const total = cents((items ?? []).reduce((sum, i) => sum + (i.line_total ?? 0), 0));
@@ -127,9 +131,9 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
           <ChevronLeftIcon className="size-4" /> Waiting board
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold">Checkout: {visit.pet.name}</h1>
+          <h1 className="text-2xl font-semibold">{sale ? "Counter sale" : `Checkout: ${visit.pet.name}`}</h1>
           <Link href={`/customers/${visit.owner_id}`} className="text-muted-foreground hover:underline">
-            {visit.owner.first_name} {visit.owner.last_name}
+            {ownerName}
           </Link>
           <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[visit.status]}`}>
             {VISIT_STATUS_LABEL[visit.status]}
@@ -151,34 +155,36 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
         </p>
       )}
 
-      <section className="grid gap-x-8 gap-y-3 rounded-xl border bg-white p-4 text-sm sm:grid-cols-2">
-        <Item label="Reason">{visitReason(visit.reason)}</Item>
-        <Item label="Diagnosis">{c?.diagnosis || "—"}</Item>
-        <Item label="Vaccines given">
-          {vaccinations && vaccinations.length > 0
-            ? vaccinations
-                .map((v) => v.vaccine_name + (v.next_due_date ? ` (next ${formatDate(v.next_due_date)})` : ""))
-                .join(", ")
-            : "—"}
-        </Item>
-        <Item label="Prescriptions">
-          {prescriptions && prescriptions.length > 0
-            ? prescriptions.map((p) => [p.medication, p.dose, p.frequency, p.duration].filter(Boolean).join(" ")).join("; ")
-            : "—"}
-        </Item>
-        {c?.follow_up_days && (
-          <Item label="Come back">
-            In {c.follow_up_days} days, around {formatDate(addDays(today, c.follow_up_days))}
+      {!sale && (
+        <section className="grid gap-x-8 gap-y-3 rounded-xl border bg-white p-4 text-sm sm:grid-cols-2">
+          <Item label="Reason">{visitReason(visit.reason)}</Item>
+          <Item label="Diagnosis">{c?.diagnosis || "—"}</Item>
+          <Item label="Vaccines given">
+            {vaccinations && vaccinations.length > 0
+              ? vaccinations
+                  .map((v) => v.vaccine_name + (v.next_due_date ? ` (next ${formatDate(v.next_due_date)})` : ""))
+                  .join(", ")
+              : "—"}
           </Item>
-        )}
-      </section>
+          <Item label="Prescriptions">
+            {prescriptions && prescriptions.length > 0
+              ? prescriptions.map((p) => [p.medication, p.dose, p.frequency, p.duration].filter(Boolean).join(" ")).join("; ")
+              : "—"}
+          </Item>
+          {c?.follow_up_days && (
+            <Item label="Come back">
+              In {c.follow_up_days} days, around {formatDate(addDays(today, c.follow_up_days))}
+            </Item>
+          )}
+        </section>
+      )}
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Bill</h2>
         <div className="rounded-xl border bg-white p-4">
           {!editable && (
             <p className="mb-3 text-sm text-muted-foreground">
-              {visit.status === "waiting" ? "The vet has not started this visit yet." : `This visit is ${VISIT_STATUS_LABEL[visit.status].toLowerCase()}; its bill can no longer be changed.`}
+              {visit.status === "waiting" ? "The vet has not started this visit yet." : `This ${sale ? "bill" : "visit"} is ${VISIT_STATUS_LABEL[visit.status].toLowerCase()}; ${sale ? "it" : "its bill"} can no longer be changed.`}
             </p>
           )}
           <BillEditor
@@ -186,15 +192,27 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
             readOnly={!editable}
             items={items ?? []}
             catalog={catalog}
-            patient={{ species: visit.pet.species, ...weight }}
+            // A counter sale offers every item: the owner of a dog may buy cat food.
+            patient={sale ? undefined : { species: visit.pet.species, ...weight }}
             allowCustom
-            emptyText="The vet did not bill anything. Add items from the price list."
-            note="Items added here, e.g. food bought at the counter, go on the same bill. The pencil changes a line's quantity or discount."
+            quickServices={!sale}
+            emptyText={sale ? "Nothing on the bill yet. Search for an item below or scan its barcode." : "The vet did not bill anything. Add items from the price list."}
+            note={
+              sale
+                ? "The pencil changes a line's quantity or discount."
+                : "Items added here, e.g. food bought at the counter, go on the same bill. The pencil changes a line's quantity or discount."
+            }
           />
+          {sale && editable && (payments ?? []).length === 0 && (
+            <div className="mt-3 flex justify-end">
+              <CancelVisitDialog visitId={visit.id} petName={ownerName} what="bill" />
+            </div>
+          )}
         </div>
       </section>
 
-      {visit.status !== "cancelled" && (
+      {/* An empty counter sale has nothing to pay or close yet. */}
+      {visit.status !== "cancelled" && !(sale && editable && (items ?? []).length === 0 && (payments ?? []).length === 0) && (
         <section className="space-y-2">
           <h2 className="text-lg font-semibold">Payment</h2>
           <div className="rounded-xl border bg-white p-4">
@@ -206,12 +224,13 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
               balance={cents(total - paid)}
               payments={payments ?? []}
               receiptNo={visit.receipt_no}
+              counterSale={sale}
             />
           </div>
         </section>
       )}
 
-      {visit.status !== "cancelled" && (
+      {visit.status !== "cancelled" && !sale && (
         <section className="space-y-2">
           <h2 className="text-lg font-semibold">Next appointment</h2>
           <div className="space-y-3 rounded-xl border bg-white p-4 text-sm">

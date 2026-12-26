@@ -21,8 +21,8 @@ import { cancelVisit } from "./visit-actions";
 
 const QUICK_REASONS = ["Customer left", "Opened by mistake", "Rebooked for another day"] as const;
 
-/** Small "Cancel" button that asks why, then cancels the visit. */
-export function CancelVisitDialog({ visitId, petName }: { visitId: string; petName: string }) {
+/** Small "Cancel" button that asks why, then cancels the visit (or, with `what`, the counter bill of a customer). */
+export function CancelVisitDialog({ visitId, petName, what = "visit" }: { visitId: string; petName: string; what?: "visit" | "bill" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState("");
@@ -40,7 +40,7 @@ export function CancelVisitDialog({ visitId, petName }: { visitId: string; petNa
 
   function submit() {
     if (!reason) {
-      setError("Choose or write why the visit is cancelled.");
+      setError(`Choose or write why the ${what} is cancelled.`);
       return;
     }
     startSaving(async () => {
@@ -49,7 +49,7 @@ export function CancelVisitDialog({ visitId, petName }: { visitId: string; petNa
         setError(result.error);
         return;
       }
-      toast.success(`Visit for ${petName} cancelled.`);
+      toast.success(`${what === "bill" ? "Bill" : "Visit"} for ${petName} cancelled.`);
       setOpen(false);
       reset();
       router.refresh();
@@ -71,14 +71,14 @@ export function CancelVisitDialog({ visitId, petName }: { visitId: string; petNa
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Cancel the visit for {petName}?</DialogTitle>
+            <DialogTitle>Cancel the {what} for {petName}?</DialogTitle>
             <DialogDescription>It leaves the waiting board and stays in the visit history as cancelled.</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-2">
             <Label>Why?</Label>
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Reason">
-              {QUICK_REASONS.map((r) => (
+              {QUICK_REASONS.filter((r) => what === "visit" || r !== "Rebooked for another day").map((r) => (
                 <button
                   key={r}
                   type="button"
@@ -117,10 +117,10 @@ export function CancelVisitDialog({ visitId, petName }: { visitId: string; petNa
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>
-              Keep the visit
+              Keep the {what}
             </Button>
             <Button variant="destructive" onClick={submit} disabled={saving}>
-              {saving ? "Cancelling…" : "Cancel visit"}
+              {saving ? "Cancelling…" : `Cancel ${what}`}
             </Button>
           </DialogFooter>
         </DialogContent>

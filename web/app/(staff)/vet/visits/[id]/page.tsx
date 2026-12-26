@@ -78,6 +78,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
         .eq("pet_id", visit.pet_id)
         .neq("id", id)
         .neq("status", "cancelled")
+        .eq("counter_sale", false)
         .order("arrived_at", { ascending: false })
         .limit(50),
       supabase
