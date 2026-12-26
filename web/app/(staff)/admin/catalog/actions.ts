@@ -38,6 +38,19 @@ export async function saveCatalogItem(id: string | null, input: CatalogItemInput
       ? await supabase.from("catalog_items").insert(row).select("id")
       : await supabase.from("catalog_items").update(row).eq("id", id).select("id");
 
+  if (error?.code === "23505" && error.message.includes("catalog_items_barcode_key")) {
+    const { data: other } = await supabase
+      .from("catalog_items")
+      .select("name, active")
+      .eq("barcode", parsed.data.barcode)
+      .maybeSingle();
+    return {
+      error: other
+        ? `This barcode is already used by "${other.name}"${other.active ? "" : " (deactivated)"}.`
+        : "This barcode is already used by another item.",
+      field: "barcode",
+    };
+  }
   if (error?.code === "23505") {
     return { error: "An item with this name and type is already on the price list.", field: "name" };
   }

@@ -69,6 +69,8 @@ const kg = (label: string) =>
 export const catalogItemSchema = z
   .object({
     name: z.string().trim().min(1, "Enter the name.").max(100, "Keep the name under 100 characters."),
+    /** Scanned or typed; "" for none. Each barcode belongs to one item (the database enforces it). */
+    barcode: z.string().trim().max(50, "Keep the barcode under 50 characters.").regex(/^\S*$/, "A barcode has no spaces."),
     type: z.enum(["service", "vaccine", "medication", "product"], { error: "Choose the type." }),
     price: money("The price").refine((v) => v <= 100_000, "The price is too large."),
     /** What the clinic pays for one unit (for profit). Empty: no cost entered. */
@@ -113,6 +115,7 @@ export type CatalogItemInput = z.input<typeof catalogItemSchema>;
 export function catalogRow(input: z.output<typeof catalogItemSchema>) {
   return {
     name: input.name,
+    barcode: input.barcode || null,
     type: input.type,
     price: input.price,
     unit: input.unit || null,

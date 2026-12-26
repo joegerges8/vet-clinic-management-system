@@ -234,6 +234,7 @@ function ItemDialog({
   const [saving, startSaving] = useTransition();
   const [values, setValues] = useState<CatalogItemInput>({
     name: item?.name ?? "",
+    barcode: item?.barcode ?? "",
     type: item?.type ?? defaultType,
     price: item ? item.price.toFixed(2) : "",
     cost: item?.cost != null ? item.cost.toFixed(2) : "",
@@ -292,6 +293,19 @@ function ItemDialog({
           <div className="space-y-1.5">
             <Label htmlFor="item-name">Name</Label>
             <Input id="item-name" autoFocus value={values.name} aria-invalid={invalid("name")} onChange={(e) => set("name", e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="item-barcode">Barcode (optional)</Label>
+            <Input
+              id="item-barcode"
+              placeholder="Click here and scan, or type it"
+              autoComplete="off"
+              value={values.barcode}
+              aria-invalid={invalid("barcode")}
+              onChange={(e) => set("barcode", e.target.value)}
+              // A scanner ends with Enter: that must not save the form yet.
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
