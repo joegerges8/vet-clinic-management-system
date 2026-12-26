@@ -14,7 +14,7 @@ export default async function CatalogPage() {
     fetchAll((from, to) =>
       supabase
         .from("catalog_items")
-        .select("id, name, type, price, unit, vaccine_valid_days, active, barcode, species, price_group, min_kg, max_kg, kg_per_unit")
+        .select("id, name, type, price, unit, vaccine_valid_days, active, barcode, species, price_group, min_kg, max_kg, kg_per_unit, parasite_control")
         .order("type")
         .order("name")
         .order("id")

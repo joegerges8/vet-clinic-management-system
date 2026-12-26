@@ -73,6 +73,8 @@ export const catalogItemSchema = z
     unit: z.string().trim().max(30, "Keep the unit under 30 characters."),
     /** Which animal the item is for; "" means both. */
     species: z.enum(["", "dog", "cat"]),
+    /** Shown in the price list's "Deworming, ticks & fleas" tab. */
+    parasiteControl: z.boolean(),
     validDays: z
       .string()
       .trim()
@@ -107,6 +109,7 @@ export function catalogRow(input: z.output<typeof catalogItemSchema>) {
     price: input.price,
     unit: input.unit || null,
     species: input.species || null,
+    parasite_control: input.parasiteControl,
     vaccine_valid_days: input.type === "vaccine" && input.validDays ? Number(input.validDays) : null,
     price_group: input.priceGroup || null,
     min_kg: input.priceGroup && input.minKg ? Number(input.minKg) : null,

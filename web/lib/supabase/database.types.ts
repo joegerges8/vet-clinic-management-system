@@ -167,6 +167,7 @@ export type Database = {
           max_kg: number | null
           min_kg: number | null
           name: string
+          parasite_control: boolean
           price: number
           price_group: string | null
           species: string | null
@@ -186,6 +187,7 @@ export type Database = {
           max_kg?: number | null
           min_kg?: number | null
           name: string
+          parasite_control?: boolean
           price: number
           price_group?: string | null
           species?: string | null
@@ -204,6 +206,7 @@ export type Database = {
           max_kg?: number | null
           min_kg?: number | null
           name?: string
+          parasite_control?: boolean
           price?: number
           price_group?: string | null
           species?: string | null

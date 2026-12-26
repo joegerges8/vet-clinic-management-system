@@ -15,6 +15,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/reception", label: "Reception" },
     { href: "/reception/calendar", label: "Calendar" },
     { href: "/customers", label: "Customers" },
+    { href: "/reception/prices", label: "Price list" },
   ],
   vet: [
     { href: "/vet", label: "Patients" },

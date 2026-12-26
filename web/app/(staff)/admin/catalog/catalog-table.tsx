@@ -37,16 +37,24 @@ export type CatalogRow = {
   max_kg: number | null;
   /** Dosed by weight: one unit per this many kg. */
   kg_per_unit: number | null;
+  /** Deworming, tick or flea treatment: listed in its own tab, whatever its type. */
+  parasite_control: boolean;
 };
+
+/** The filter tabs: every item, one type, or the deworming, tick and flea items. */
+type Tab = ItemType | "all" | "parasite";
 
 const TYPES: ItemType[] = ["service", "vaccine", "medication", "product"];
 /** Singular names for the type column and the form. */
 const TYPE_NAME: Record<ItemType, string> = { service: "Service", vaccine: "Vaccine", medication: "Medication", product: "Product" };
 
-/** Price list with a type filter, search, and add / edit / deactivate. */
-export function CatalogTable({ items }: { items: CatalogRow[] }) {
+/**
+ * Price list with a type filter, search, and add / edit / deactivate.
+ * `readOnly` (reception): prices only, without costs, margins or any change.
+ */
+export function CatalogTable({ items, readOnly = false }: { items: CatalogRow[]; readOnly?: boolean }) {
   const router = useRouter();
-  const [type, setType] = useState<ItemType | "all">("all");
+  const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [editing, setEditing] = useState<CatalogRow | "new" | null>(null);
@@ -56,11 +64,11 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
     const q = query.trim().toLowerCase();
     return items.filter(
       (i) =>
-        (type === "all" || i.type === type) &&
+        (tab === "all" || (tab === "parasite" ? i.parasite_control : i.type === tab)) &&
         (showInactive || i.active) &&
         (!q || i.name.toLowerCase().includes(q) || i.price_group?.toLowerCase().includes(q) || i.barcode?.toLowerCase() === q),
     );
-  }, [items, type, query, showInactive]);
+  }, [items, tab, query, showInactive]);
   const inactiveCount = items.filter((i) => !i.active).length;
 
   function toggleActive(item: CatalogRow) {
@@ -82,14 +90,23 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Type">
-          <button type="button" role="radio" aria-checked={type === "all"} className={chip(type === "all")} onClick={() => setType("all")}>
+          <button type="button" role="radio" aria-checked={tab === "all"} className={chip(tab === "all")} onClick={() => setTab("all")}>
             All
           </button>
           {TYPES.map((t) => (
-            <button key={t} type="button" role="radio" aria-checked={type === t} className={chip(type === t)} onClick={() => setType(t)}>
+            <button key={t} type="button" role="radio" aria-checked={tab === t} className={chip(tab === t)} onClick={() => setTab(t)}>
               {ITEM_TYPE_LABEL[t]}
             </button>
           ))}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={tab === "parasite"}
+            className={chip(tab === "parasite")}
+            onClick={() => setTab("parasite")}
+          >
+            Deworming, ticks &amp; fleas
+          </button>
         </div>
         <div className="relative min-w-48 flex-1">
           <SearchIcon className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -101,9 +118,11 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
             Show deactivated ({inactiveCount})
           </label>
         )}
-        <Button onClick={() => setEditing("new")}>
-          <PlusIcon /> Add item
-        </Button>
+        {!readOnly && (
+          <Button onClick={() => setEditing("new")}>
+            <PlusIcon /> Add item
+          </Button>
+        )}
       </div>
 
       <div className="overflow-x-auto rounded-xl border bg-white">
@@ -113,11 +132,15 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
               <th className="px-4 py-2 font-medium">Name</th>
               <th className="px-4 py-2 font-medium">Type</th>
               <th className="px-4 py-2 text-right font-medium">Price</th>
-              <th className="px-4 py-2 text-right font-medium">Cost</th>
-              <th className="px-4 py-2 text-right font-medium">Margin</th>
+              {!readOnly && (
+                <>
+                  <th className="px-4 py-2 text-right font-medium">Cost</th>
+                  <th className="px-4 py-2 text-right font-medium">Margin</th>
+                </>
+              )}
               <th className="px-4 py-2 font-medium">Unit</th>
               <th className="px-4 py-2 font-medium">Valid for</th>
-              <th className="w-48" />
+              {!readOnly && <th className="w-48" />}
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -142,25 +165,31 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
                   )}
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.price)}</td>
-                <td className="px-4 py-2 text-right tabular-nums">{i.cost === null ? "—" : formatMoney(i.cost)}</td>
-                <td className={"px-4 py-2 text-right tabular-nums " + (i.cost !== null && i.cost > i.price ? "text-destructive" : "")}>
-                  {i.cost === null ? "—" : formatMoney(i.price - i.cost)}
-                </td>
+                {!readOnly && (
+                  <>
+                    <td className="px-4 py-2 text-right tabular-nums">{i.cost === null ? "—" : formatMoney(i.cost)}</td>
+                    <td className={"px-4 py-2 text-right tabular-nums " + (i.cost !== null && i.cost > i.price ? "text-destructive" : "")}>
+                      {i.cost === null ? "—" : formatMoney(i.price - i.cost)}
+                    </td>
+                  </>
+                )}
                 <td className="px-4 py-2">{i.unit || "—"}</td>
                 <td className="px-4 py-2">{i.vaccine_valid_days ? `${i.vaccine_valid_days} days` : "—"}</td>
-                <td className="px-4 py-1.5 text-right whitespace-nowrap">
-                  <Button variant="ghost" size="sm" onClick={() => setEditing(i)} disabled={pending}>
-                    <PencilIcon /> Edit
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => toggleActive(i)} disabled={pending}>
-                    {i.active ? "Deactivate" : "Activate"}
-                  </Button>
-                </td>
+                {!readOnly && (
+                  <td className="px-4 py-1.5 text-right whitespace-nowrap">
+                    <Button variant="ghost" size="sm" onClick={() => setEditing(i)} disabled={pending}>
+                      <PencilIcon /> Edit
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => toggleActive(i)} disabled={pending}>
+                      {i.active ? "Deactivate" : "Activate"}
+                    </Button>
+                  </td>
+                )}
               </tr>
             ))}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-6 text-center text-muted-foreground">
+                <td colSpan={readOnly ? 5 : 8} className="px-4 py-6 text-center text-muted-foreground">
                   No items match.
                 </td>
               </tr>
@@ -173,7 +202,8 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
         <ItemDialog
           key={editing === "new" ? "new" : editing.id}
           item={editing === "new" ? null : editing}
-          defaultType={type === "all" ? "service" : type}
+          defaultType={tab === "all" ? "service" : tab === "parasite" ? "product" : tab}
+          defaultParasiteControl={tab === "parasite"}
           onClose={() => setEditing(null)}
         />
       )}
@@ -190,7 +220,17 @@ function marginText(price: string, cost: string): string {
   return `${formatMoney(m)}${p > 0 ? ` (${Math.round((m / p) * 100)}%)` : ""}`;
 }
 
-function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; defaultType: ItemType; onClose: () => void }) {
+function ItemDialog({
+  item,
+  defaultType,
+  defaultParasiteControl,
+  onClose,
+}: {
+  item: CatalogRow | null;
+  defaultType: ItemType;
+  defaultParasiteControl: boolean;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const [saving, startSaving] = useTransition();
   const [values, setValues] = useState<CatalogItemInput>({
@@ -200,6 +240,7 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
     cost: item?.cost != null ? item.cost.toFixed(2) : "",
     unit: item?.unit ?? "",
     species: item?.species === "dog" || item?.species === "cat" ? item.species : "",
+    parasiteControl: item?.parasite_control ?? defaultParasiteControl,
     validDays: item?.vaccine_valid_days?.toString() ?? "",
     priceGroup: item?.price_group ?? "",
     minKg: item?.min_kg?.toString() ?? "",
@@ -329,6 +370,10 @@ function ItemDialog({ item, defaultType, onClose }: { item: CatalogRow | null; d
               </div>
             )}
           </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={values.parasiteControl} onChange={(e) => set("parasiteControl", e.target.checked)} />
+            Deworming, tick or flea treatment
+          </label>
           <div className="space-y-3 rounded-lg border p-3">
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={byWeight} onChange={(e) => setByWeight(e.target.checked)} />
