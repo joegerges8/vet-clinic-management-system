@@ -4,20 +4,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { BillEditor } from "@/components/bill-editor";
 import { latestWeight } from "@/lib/bill";
 import { buttonVariants } from "@/components/ui/button";
 import { ACTIVE_APPOINTMENT, APPOINTMENT_STATUS_LABEL, beirutParts, calendarHref, formatLongDay } from "@/lib/appointments";
-import { fetchAll } from "@/lib/fetch-all";
 import { formatDate, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
-import { addDays, type CatalogOption } from "@/lib/vet";
+import { addDays } from "@/lib/vet";
 import { cents } from "@/lib/billing";
 import { EDITABLE_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL, visitReason } from "@/lib/visit";
 
 import { CancelVisitDialog } from "../../../../customers/cancel-visit-dialog";
+import { CheckoutBill } from "./checkout-bill";
 import { PaymentPanel } from "./payment-panel";
 
 export const metadata: Metadata = { title: "Checkout" };
@@ -39,7 +38,6 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
     { data: items },
     { data: vaccinations },
     { data: prescriptions },
-    { data: catalogRows },
     { data: payments },
   ] =
     await Promise.all([
@@ -57,15 +55,6 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
         .order("created_at"),
       supabase.from("vaccinations").select("vaccine_name, next_due_date").eq("visit_id", id).order("created_at"),
       supabase.from("prescriptions").select("medication, dose, frequency, duration").eq("visit_id", id).order("created_at"),
-      fetchAll((from, to) =>
-        supabase
-          .from("catalog_items")
-          .select("id, name, type, price, unit, vaccine_valid_days, barcode, species, price_group, min_kg, max_kg, kg_per_unit")
-          .eq("active", true)
-          .order("name")
-          .order("id")
-          .range(from, to),
-      ),
       supabase.from("payments").select("id, amount, method, reference, paid_at").eq("visit_id", id).order("paid_at"),
     ]);
   if (!visit || !visit.pet || !visit.owner) notFound();
@@ -102,20 +91,6 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
       href: calendarHref({ date: nextVaccine.next_due_date, bookPet: visit.pet_id, reason: `Vaccine: ${nextVaccine.vaccine_name}` }),
     });
   }
-  const catalog: CatalogOption[] = (catalogRows ?? []).map((c) => ({
-    id: c.id,
-    name: c.name,
-    type: c.type,
-    price: c.price,
-    unit: c.unit,
-    validDays: c.vaccine_valid_days,
-    barcode: c.barcode,
-    species: c.species,
-    priceGroup: c.price_group,
-    minKg: c.min_kg,
-    maxKg: c.max_kg,
-    kgPerUnit: c.kg_per_unit,
-  }));
   const c = visit.consultation;
   const sale = visit.counter_sale;
   const ownerName = `${visit.owner.first_name} ${visit.owner.last_name}`;
@@ -187,11 +162,10 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
               {visit.status === "waiting" ? "The vet has not started this visit yet." : `This ${sale ? "bill" : "visit"} is ${VISIT_STATUS_LABEL[visit.status].toLowerCase()}; ${sale ? "it" : "its bill"} can no longer be changed.`}
             </p>
           )}
-          <BillEditor
+          <CheckoutBill
             visitId={visit.id}
             readOnly={!editable}
             items={items ?? []}
-            catalog={catalog}
             // A counter sale offers every item: the owner of a dog may buy cat food.
             patient={sale ? undefined : { species: visit.pet.species, ...weight }}
             allowCustom

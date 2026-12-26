@@ -44,6 +44,8 @@ export const customLineSchema = z.object({
   description: z.string().trim().min(1, "Enter what the item is.").max(100, "Keep the name under 100 characters."),
   price: money("The price").refine((v) => v > 0, "The price must be more than 0.").refine((v) => v <= 100_000, "The price is too large."),
   qty: z.number().positive("Quantity must be more than 0.").max(1000, "Quantity is too large."),
+  /** Made by the browser, which shows the line before it is saved and then recognises the saved one. */
+  lineId: z.uuid().optional(),
 });
 export type CustomLineInput = z.input<typeof customLineSchema>;
 

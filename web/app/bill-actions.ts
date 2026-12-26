@@ -46,7 +46,7 @@ export async function addInvoiceItem(visitId: string, input: InvoiceItemInput): 
   const found = await editableVisit(supabase, visitId);
   if ("error" in found) return found;
 
-  const billError = await addBillLine(supabase, visitId, parsed.data.catalogItemId, parsed.data.qty);
+  const billError = await addBillLine(supabase, visitId, parsed.data.catalogItemId, parsed.data.qty, parsed.data.lineId);
   if (billError) return billError;
 
   refresh(visitId, found.visit.owner_id);
@@ -68,6 +68,7 @@ export async function addCustomInvoiceItem(visitId: string, input: CustomLineInp
   if ("error" in found) return found;
 
   const { error } = await supabase.from("invoice_items").insert({
+    id: parsed.data.lineId,
     visit_id: visitId,
     description: parsed.data.description,
     unit_price: parsed.data.price,

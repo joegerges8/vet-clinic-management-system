@@ -30,6 +30,8 @@ export async function addBillLine(
   visitId: string,
   catalogItemId: string,
   qty: number,
+  /** The line's id, when the browser already chose it. */
+  lineId?: string,
 ): Promise<{ error: string } | null> {
   const { data: item } = await supabase
     .from("catalog_items")
@@ -40,7 +42,7 @@ export async function addBillLine(
 
   const { error } = await supabase
     .from("invoice_items")
-    .insert({ visit_id: visitId, catalog_item_id: catalogItemId, description: item.name, unit_price: item.price, qty });
+    .insert({ id: lineId, visit_id: visitId, catalog_item_id: catalogItemId, description: item.name, unit_price: item.price, qty });
   if (error) {
     console.error("add invoice item failed", error);
     return { error: "The item could not be added to the bill. Try again, or ask the administrator." };

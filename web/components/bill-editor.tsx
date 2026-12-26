@@ -1,13 +1,14 @@
 "use client";
 
 import { CheckIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { addCustomInvoiceItem, addInvoiceItem, removeInvoiceItem, updateInvoiceItem, type BillResult } from "@/app/bill-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { setBillSaving } from "@/lib/bill-saving";
 import { cents } from "@/lib/billing";
 import { formatDate, formatMoney } from "@/lib/format";
 import { fitsSpecies, ITEM_TYPE_LABEL, type CatalogOption } from "@/lib/vet";
@@ -22,9 +23,16 @@ import { formatKg, unitsForWeight, weightPrices, type PricingPatient } from "@/l
 /** Runs a bill action; errors show as a toast. The action's own answer brings the updated page (revalidatePath), so no reload. */
 function useBillAction() {
   const [pending, startTransition] = useTransition();
-  function run(action: () => Promise<BillResult>, success?: string, onDone?: () => void) {
+  /** `show` puts the change on screen at once; it is undone by itself if the action fails. */
+  function run(action: () => Promise<BillResult>, success?: string, onDone?: () => void, show?: () => void) {
     startTransition(async () => {
-      const result = await action();
+      show?.();
+      let result: BillResult;
+      try {
+        result = await action();
+      } catch {
+        result = { error: "The bill could not be saved. Check the connection and try again." };
+      }
       if ("error" in result) {
         toast.error(result.error);
         return;
@@ -79,7 +87,7 @@ function WeightPriced({
               key={p.group}
               type="button"
               title={p.item.name}
-              onClick={() => onAdd(p.item!.id)}
+              onClick={(e) => e.detail < 2 && onAdd(p.item!.id)} // a double click adds once
               className="h-8 rounded-lg border bg-white px-3 text-sm hover:bg-zinc-50"
             >
               + {p.group} <span className="text-muted-foreground">{formatMoney(p.item.price)}</span>
@@ -100,20 +108,33 @@ function WeightPriced({
 }
 
 /** Reception: a line with a typed name and price, for something that is not on the price list. */
-function CustomItem({ visitId, run }: { visitId: string; run: ReturnType<typeof useBillAction>["run"] }) {
+function CustomItem({
+  visitId,
+  run,
+  showLine,
+}: {
+  visitId: string;
+  run: ReturnType<typeof useBillAction>["run"];
+  showLine: (line: VisitInvoiceItem) => void;
+}) {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [qty, setQty] = useState("1");
 
   function add() {
+    const quantity = Number(qty.replace(",", "."));
+    const unitPrice = Number(price.trim().replace(",", "."));
+    const lineId = crypto.randomUUID();
     run(
-      () => addCustomInvoiceItem(visitId, { description: name, price, qty: Number(qty.replace(",", ".")) }),
-      `${name.trim()} added.`,
+      () => addCustomInvoiceItem(visitId, { description: name, price, qty: quantity, lineId }),
+      undefined,
       () => {
         setName("");
         setPrice("");
         setQty("1");
       },
+      // Wrong amounts are not shown: the action answers with what to correct.
+      () => quantity > 0 && unitPrice > 0 && showLine(newLine(lineId, name.trim(), quantity, unitPrice)),
     );
   }
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -184,13 +205,34 @@ export type VisitInvoiceItem = {
   unit_price: number;
   discount: number;
   line_total: number | null;
+  /** Shown already, but not saved yet. */
+  saving?: boolean;
+};
+
+/** A line as it will be once saved. */
+function newLine(id: string, description: string, qty: number, unitPrice: number): VisitInvoiceItem {
+  return { id, description, qty, unit_price: unitPrice, discount: 0, line_total: cents(qty * unitPrice), saving: true };
+}
+
+type LineChange = { add: VisitInvoiceItem } | { remove: string };
+
+/** Puts a change on screen before it is saved. A line that has been saved meanwhile is not shown twice. */
+function applyChange(lines: VisitInvoiceItem[], change: LineChange): VisitInvoiceItem[] {
+  if ("remove" in change) return lines.filter((l) => l.id !== change.remove);
+  return lines.some((l) => l.id === change.add.id) ? lines : [...lines, change.add];
+}
+
+const NOT_LOADED = {
+  loading: "The price list is still loading. Try again in a moment.",
+  failed: "The price list could not be loaded. Reload the page.",
 };
 
 export function BillEditor({
   visitId,
   readOnly,
-  items,
+  items: savedItems,
   catalog,
+  catalogState = "ready",
   emptyText = "Nothing on the bill yet.",
   note,
   patient,
@@ -201,6 +243,8 @@ export function BillEditor({
   readOnly: boolean;
   items: VisitInvoiceItem[];
   catalog: CatalogOption[];
+  /** Set when the price list loads after the page. */
+  catalogState?: "loading" | "ready" | "failed";
   emptyText?: string;
   /** Small line under the add form. */
   note?: string;
@@ -212,6 +256,12 @@ export function BillEditor({
   quickServices?: boolean;
 }) {
   const { pending, run } = useBillAction();
+  // The saved lines plus the changes still being saved, so a scanned item appears at once.
+  const [items, showChange] = useOptimistic(savedItems, applyChange);
+  useEffect(() => {
+    setBillSaving(pending);
+    return () => setBillSaving(false);
+  }, [pending]);
   // What was typed or scanned into the item search.
   const [search, setSearch] = useState("");
   const [qty, setQty] = useState("1");
@@ -256,6 +306,10 @@ export function BillEditor({
   function addFromSearch() {
     const q = search.trim().toLowerCase();
     if (!q) return;
+    if (catalogState !== "ready") {
+      toast.error(NOT_LOADED[catalogState]);
+      return;
+    }
     const byCode = catalog.find((c) => c.barcode?.toLowerCase() === q);
     const byName = offered.find((c) => c.name.toLowerCase() === q);
     const pick = byCode ?? byName ?? (matches.length === 1 ? matches[0] : undefined);
@@ -265,9 +319,9 @@ export function BillEditor({
 
   // A barcode scanner types like a keyboard. When the cursor is not in a text box, catch the
   // fast run of keys it sends (ending in Enter) anywhere on the page and add the scanned item.
-  const scanRef = useRef({ catalog, qty, pending, add: (id: string, q: number) => add(id, q) });
+  const scanRef = useRef({ catalog, catalogState, qty, add: (id: string, q: number) => add(id, q) });
   useEffect(() => {
-    scanRef.current = { catalog, qty, pending, add: (id: string, q: number) => add(id, q) };
+    scanRef.current = { catalog, catalogState, qty, add: (id: string, q: number) => add(id, q) };
   });
   useEffect(() => {
     if (readOnly) return;
@@ -287,8 +341,11 @@ export function BillEditor({
         buffer = "";
         if (code.length < 3) return;
         e.preventDefault();
-        const { catalog: list, qty: q, pending: busy, add: addItem } = scanRef.current;
-        if (busy) return;
+        const { catalog: list, catalogState: state, qty: q, add: addItem } = scanRef.current;
+        if (state !== "ready") {
+          toast.error(NOT_LOADED[state]);
+          return;
+        }
         const item = list.find((c) => c.barcode?.toLowerCase() === code);
         if (item) addItem(item.id, Number(q.replace(",", ".")) || 1);
         else toast.error(`No item on the price list has the barcode ${code}.`);
@@ -313,10 +370,16 @@ export function BillEditor({
       toast.error("Quantity must be more than 0.");
       return;
     }
-    run(() => addInvoiceItem(visitId, { catalogItemId: id, qty: quantity }), byWeight ? `${quantity} × ${item.name} added (${formatKg(patient!.weightKg!)}).` : `${item.name} added.`, () => {
-      setSearch("");
-      setQty("1");
-    });
+    // Emptied now, not when saved, so the next scan can follow straight away.
+    setSearch("");
+    setQty("1");
+    const lineId = crypto.randomUUID();
+    run(
+      () => addInvoiceItem(visitId, { catalogItemId: id, qty: quantity, lineId }),
+      byWeight ? `${quantity} × ${item.name} added (${formatKg(patient!.weightKg!)}).` : undefined,
+      undefined,
+      () => showChange({ add: newLine(lineId, item.name, quantity, item.price) }),
+    );
   }
 
   return (
@@ -378,7 +441,7 @@ export function BillEditor({
                   </td>
                 </tr>
               ) : (
-                <tr key={i.id}>
+                <tr key={i.id} className={i.saving ? "text-muted-foreground" : undefined}>
                   <td className="py-1.5 pr-2">{i.description}</td>
                   <td className="py-1.5 text-right tabular-nums">{i.qty}</td>
                   <td className="py-1.5 text-right tabular-nums">{formatMoney(i.unit_price)}</td>
@@ -393,12 +456,14 @@ export function BillEditor({
                         size="icon-sm"
                         aria-label={`Change quantity or discount of ${i.description}`}
                         title="Quantity or discount"
-                        disabled={pending}
+                        disabled={i.saving}
                         onClick={() => setEditing({ id: i.id, qty: String(i.qty), discount: i.discount > 0 ? String(i.discount) : "" })}
                       >
                         <PencilIcon />
                       </Button>
-                      <RemoveButton label={`Remove ${i.description}`} disabled={pending} onClick={() => run(() => removeInvoiceItem(visitId, i.id))} />
+                      <RemoveButton label={`Remove ${i.description}`} disabled={!!i.saving}
+                        onClick={() => run(() => removeInvoiceItem(visitId, i.id), undefined, undefined, () => showChange({ remove: i.id }))}
+                      />
                     </td>
                   )}
                 </tr>
@@ -427,7 +492,7 @@ export function BillEditor({
       )}
 
       {!readOnly && (
-        <fieldset className="space-y-3 rounded-lg border bg-zinc-50/60 p-3" disabled={pending}>
+        <fieldset className="space-y-3 rounded-lg border bg-zinc-50/60 p-3">
           <legend className="px-1 text-sm font-medium">Add to the bill</legend>
           {patient && byWeight.length > 0 && <WeightPriced patient={patient} prices={byWeight} onAdd={(id) => add(id, 1)} />}
           {quickServices && services.length > 0 && (
@@ -436,7 +501,7 @@ export function BillEditor({
                 <button
                   key={s.id}
                   type="button"
-                  onClick={() => add(s.id, 1)}
+                  onClick={(e) => e.detail < 2 && add(s.id, 1)} // a double click adds once
                   className="h-8 rounded-lg border bg-white px-3 text-sm hover:bg-zinc-50"
                 >
                   + {s.name} <span className="text-muted-foreground">{formatMoney(s.price)}</span>
@@ -490,9 +555,13 @@ export function BillEditor({
               ))}
             </ul>
           )}
-          {search.trim() !== "" && matches.length === 0 && <p className="text-sm text-muted-foreground">No item on the price list matches.</p>}
+          {catalogState !== "ready" ? (
+            <p className="text-sm text-muted-foreground">{NOT_LOADED[catalogState]}</p>
+          ) : (
+            search.trim() !== "" && matches.length === 0 && <p className="text-sm text-muted-foreground">No item on the price list matches.</p>
+          )}
           {note && <p className="text-xs text-muted-foreground">{note}</p>}
-          {allowCustom && <CustomItem visitId={visitId} run={run} />}
+          {allowCustom && <CustomItem visitId={visitId} run={run} showLine={(add) => showChange({ add })} />}
         </fieldset>
       )}
     </div>

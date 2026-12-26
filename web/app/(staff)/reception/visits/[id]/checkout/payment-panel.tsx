@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useBillSaving } from "@/lib/bill-saving";
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, printHref, type PaymentMethod } from "@/lib/billing";
 import { formatDate, formatMoney, formatTime } from "@/lib/format";
 import type { VisitStatus } from "@/lib/visit";
@@ -47,6 +48,8 @@ export function PaymentPanel({
 }) {
   const [pending, startTransition] = useTransition();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Lines still being saved: the total below is not final yet.
+  const billSaving = useBillSaving();
 
   const canPay = (status === "ready_for_payment" || status === "closed") && balance > 0;
   const canClose = status === "ready_for_payment";
@@ -136,16 +139,17 @@ export function PaymentPanel({
           prints={prints}
           onClose={askClose}
           closing={pending}
+          billSaving={billSaving}
         />
       ) : (
         <div className="flex flex-wrap items-center gap-2 border-t pt-4">
           {prints}
           {canClose && (
             <div className="ml-auto flex gap-2">
-              <Button variant="outline" disabled={pending} onClick={() => askClose(false)}>
+              <Button variant="outline" disabled={pending || billSaving} onClick={() => askClose(false)}>
                 <LockIcon /> Close
               </Button>
-              <Button disabled={pending} onClick={() => askClose(true)}>
+              <Button disabled={pending || billSaving} onClick={() => askClose(true)}>
                 <PrinterIcon /> {pending ? "Closing…" : "Close and print receipt"}
               </Button>
             </div>
@@ -207,6 +211,7 @@ function PaymentForm({
   prints,
   onClose,
   closing,
+  billSaving,
 }: {
   visitId: string;
   balance: number;
@@ -214,6 +219,7 @@ function PaymentForm({
   prints: React.ReactNode;
   onClose: (print: boolean) => void;
   closing: boolean;
+  billSaving: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [amount, setAmount] = useState(balance.toFixed(2));
@@ -256,7 +262,7 @@ function PaymentForm({
     });
   }
 
-  const busy = pending || closing;
+  const busy = pending || closing || billSaving;
 
   return (
     <form onSubmit={submit} className="space-y-3 rounded-lg border bg-zinc-50/60 p-3">
@@ -323,7 +329,7 @@ function PaymentForm({
             </Button>
           )}
           <Button type="submit" disabled={busy}>
-            <PrinterIcon /> {pending ? "Saving…" : closing ? "Closing…" : "Take payment and print receipt"}
+            <PrinterIcon /> {pending ? "Saving…" : closing ? "Closing…" : billSaving ? "Updating the total…" : "Take payment and print receipt"}
           </Button>
         </div>
       </div>

@@ -190,6 +190,8 @@ export type PrescriptionInput = z.input<typeof prescriptionSchema>;
 
 export const invoiceItemSchema = z.object({
   catalogItemId: uuid,
+  /** Made by the browser, which shows the line before it is saved and then recognises the saved one. */
+  lineId: uuid.optional(),
   qty: z.number().positive("Quantity must be more than 0.").max(1000, "Quantity is too large."),
 });
 export type InvoiceItemInput = z.input<typeof invoiceItemSchema>;
