@@ -1,7 +1,7 @@
 "use client";
 
 import { PencilIcon, PlusIcon, SearchIcon } from "lucide-react";
-import { useMemo, useState, useTransition } from "react";
+import { memo, useCallback, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -9,13 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { CatalogItemInput, ItemType } from "@/lib/billing";
+import { catalogItemSchema, catalogRow, type CatalogItemInput, type ItemType } from "@/lib/billing";
 import { formatMoney } from "@/lib/format";
 import { SELECT_CLASS } from "@/lib/utils";
 import { ITEM_TYPE_LABEL } from "@/lib/vet";
 import { bandRange } from "@/lib/weight-pricing";
 
-import { saveCatalogItem, setCatalogItemActive } from "./actions";
+import { saveCatalogItem, setCatalogItemActive, type CatalogResult } from "./actions";
 
 export type CatalogRow = {
   id: string;
@@ -52,13 +52,13 @@ const PARASITE_NAME = "Deworming, ticks & fleas";
 const ROWS = 100;
 
 /** Price list with a type filter, search, and add / edit / deactivate (admins and reception). */
-export function CatalogTable({ items }: { items: CatalogRow[] }) {
+export function CatalogTable({ items, onChange }: { items: CatalogRow[]; onChange: (row: CatalogRow) => void }) {
   const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [limit, setLimit] = useState(ROWS);
   const [editing, setEditing] = useState<CatalogRow | "new" | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -76,16 +76,32 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
   }
   const inactiveCount = items.filter((i) => !i.active).length;
 
-  function toggleActive(item: CatalogRow) {
-    startTransition(async () => {
-      const result = await setCatalogItemActive(item.id, !item.active);
-      if ("error" in result) {
-        toast.error(result.error);
-        return;
+  /** Shows the change at once and saves it in the background; puts it back if saving fails. */
+  const toggleActive = useCallback(
+    async (item: CatalogRow) => {
+      setSavingIds((ids) => new Set(ids).add(item.id));
+      onChange({ ...item, active: !item.active });
+      let error = "";
+      try {
+        const result = await setCatalogItemActive(item.id, !item.active);
+        if ("error" in result) error = result.error;
+      } catch {
+        error = "The item could not be changed. Check the connection and try again.";
       }
-      toast.success(item.active ? `${item.name} deactivated.` : `${item.name} is back on the price list.`);
-    });
-  }
+      if (error) {
+        onChange(item);
+        toast.error(`${item.name}: ${error}`);
+      } else {
+        toast.success(item.active ? `${item.name} deactivated.` : `${item.name} is back on the price list.`);
+      }
+      setSavingIds((ids) => {
+        const next = new Set(ids);
+        next.delete(item.id);
+        return next;
+      });
+    },
+    [onChange],
+  );
 
   const chip = (active: boolean) =>
     "h-8 rounded-lg border px-3 text-sm " + (active ? "border-primary bg-primary text-primary-foreground" : "bg-white hover:bg-zinc-50");
@@ -143,41 +159,7 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
           </thead>
           <tbody className="divide-y">
             {shown.slice(0, limit).map((i) => (
-              <tr key={i.id} className={i.active ? "" : "bg-zinc-50 text-muted-foreground"}>
-                <td className="min-w-48 px-4 py-2 font-medium whitespace-normal">
-                  {i.name} {!i.active && <Badge variant="outline">Deactivated</Badge>}
-                  {i.barcode && <span className="block text-xs font-normal text-muted-foreground tabular-nums">{i.barcode}</span>}
-                </td>
-                <td className="px-4 py-2">
-                  {i.parasite_control ? PARASITE_NAME : TYPE_NAME[i.type]}
-                  {i.species && <span className="text-muted-foreground"> · {i.species === "dog" ? "Dogs" : "Cats"} only</span>}
-                  {i.price_group && (
-                    <span className="block text-xs text-muted-foreground">
-                      By weight: {i.price_group}, {bandRange({ minKg: i.min_kg, maxKg: i.max_kg })}
-                    </span>
-                  )}
-                  {i.kg_per_unit && (
-                    <span className="block text-xs text-muted-foreground">
-                      1 {i.unit || "unit"} per {Number(i.kg_per_unit)} kg
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.price)}</td>
-                <td className="px-4 py-2 text-right tabular-nums">{i.cost === null ? "—" : formatMoney(i.cost)}</td>
-                <td className={"px-4 py-2 text-right tabular-nums " + (i.cost !== null && i.cost > i.price ? "text-destructive" : "")}>
-                  {i.cost === null ? "—" : formatMoney(i.price - i.cost)}
-                </td>
-                <td className="px-4 py-2">{i.unit || "—"}</td>
-                <td className="px-4 py-2">{i.vaccine_valid_days ? `${i.vaccine_valid_days} days` : "—"}</td>
-                <td className="px-4 py-1.5 text-right whitespace-nowrap">
-                  <Button variant="ghost" size="sm" onClick={() => setEditing(i)} disabled={pending}>
-                    <PencilIcon /> Edit
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => toggleActive(i)} disabled={pending}>
-                    {i.active ? "Deactivate" : "Activate"}
-                  </Button>
-                </td>
-              </tr>
+              <ItemRow key={i.id} item={i} saving={savingIds.has(i.id)} onEdit={setEditing} onToggle={toggleActive} />
             ))}
             {shown.length === 0 && (
               <tr>
@@ -204,12 +186,65 @@ export function CatalogTable({ items }: { items: CatalogRow[] }) {
           item={editing === "new" ? null : editing}
           defaultType={tab === "all" ? "service" : tab === "parasite" ? "product" : tab}
           defaultParasiteControl={tab === "parasite"}
+          onSaved={onChange}
           onClose={() => setEditing(null)}
         />
       )}
     </div>
   );
 }
+
+/** One line of the table. Memoized: opening the form or changing one item does not redraw the others. */
+const ItemRow = memo(function ItemRow({
+  item: i,
+  saving,
+  onEdit,
+  onToggle,
+}: {
+  item: CatalogRow;
+  /** Its activation is being saved. */
+  saving: boolean;
+  onEdit: (item: CatalogRow) => void;
+  onToggle: (item: CatalogRow) => void;
+}) {
+  return (
+    <tr className={i.active ? "" : "bg-zinc-50 text-muted-foreground"}>
+      <td className="min-w-48 px-4 py-2 font-medium whitespace-normal">
+        {i.name} {!i.active && <Badge variant="outline">Deactivated</Badge>}
+        {i.barcode && <span className="block text-xs font-normal text-muted-foreground tabular-nums">{i.barcode}</span>}
+      </td>
+      <td className="px-4 py-2">
+        {i.parasite_control ? PARASITE_NAME : TYPE_NAME[i.type]}
+        {i.species && <span className="text-muted-foreground"> · {i.species === "dog" ? "Dogs" : "Cats"} only</span>}
+        {i.price_group && (
+          <span className="block text-xs text-muted-foreground">
+            By weight: {i.price_group}, {bandRange({ minKg: i.min_kg, maxKg: i.max_kg })}
+          </span>
+        )}
+        {i.kg_per_unit && (
+          <span className="block text-xs text-muted-foreground">
+            1 {i.unit || "unit"} per {Number(i.kg_per_unit)} kg
+          </span>
+        )}
+      </td>
+      <td className="px-4 py-2 text-right tabular-nums">{formatMoney(i.price)}</td>
+      <td className="px-4 py-2 text-right tabular-nums">{i.cost === null ? "—" : formatMoney(i.cost)}</td>
+      <td className={"px-4 py-2 text-right tabular-nums " + (i.cost !== null && i.cost > i.price ? "text-destructive" : "")}>
+        {i.cost === null ? "—" : formatMoney(i.price - i.cost)}
+      </td>
+      <td className="px-4 py-2">{i.unit || "—"}</td>
+      <td className="px-4 py-2">{i.vaccine_valid_days ? `${i.vaccine_valid_days} days` : "—"}</td>
+      <td className="px-4 py-1.5 text-right whitespace-nowrap">
+        <Button variant="ghost" size="sm" onClick={() => onEdit(i)}>
+          <PencilIcon /> Edit
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => onToggle(i)} disabled={saving}>
+          {i.active ? "Deactivate" : "Activate"}
+        </Button>
+      </td>
+    </tr>
+  );
+});
 
 /** Price minus cost, as the admin types them; empty until both are amounts. */
 function marginText(price: string, cost: string): string {
@@ -224,11 +259,13 @@ function ItemDialog({
   item,
   defaultType,
   defaultParasiteControl,
+  onSaved,
   onClose,
 }: {
   item: CatalogRow | null;
   defaultType: ItemType;
   defaultParasiteControl: boolean;
+  onSaved: (row: CatalogRow) => void;
   onClose: () => void;
 }) {
   const [saving, startSaving] = useTransition();
@@ -264,16 +301,35 @@ function ItemDialog({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    const input: CatalogItemInput = {
+      ...values,
+      validDays: values.type === "vaccine" ? values.validDays : "",
+      ...(byWeight ? {} : { priceGroup: "", minKg: "", maxKg: "" }),
+    };
+    // The same check as on the server, so a mistake shows at once.
+    const parsed = catalogItemSchema.safeParse(input);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      setError({ message: issue?.message ?? "Check the form.", field: issue?.path[0]?.toString() });
+      return;
+    }
     startSaving(async () => {
-      const result = await saveCatalogItem(item?.id ?? null, {
-        ...values,
-        validDays: values.type === "vaccine" ? values.validDays : "",
-        ...(byWeight ? {} : { priceGroup: "", minKg: "", maxKg: "" }),
-      });
+      let result: CatalogResult;
+      try {
+        result = await saveCatalogItem(item?.id ?? null, input);
+      } catch {
+        result = { error: "The item could not be saved. Check the connection and try again." };
+      }
       if ("error" in result) {
         setError({ message: result.error, field: result.field });
         return;
       }
+      onSaved({
+        ...catalogRow(parsed.data),
+        id: result.id,
+        active: item?.active ?? true,
+        cost: parsed.data.cost === "" ? (item?.cost ?? null) : Number(parsed.data.cost),
+      });
       toast.success(item ? `${values.name} saved.` : `${values.name} added to the price list.`);
       onClose();
     });

@@ -7,7 +7,7 @@ import { catalogItemSchema, catalogRow, type CatalogItemInput } from "@/lib/bill
 import { isUuid } from "@/lib/owner";
 import { createClient } from "@/lib/supabase/server";
 
-export type CatalogResult = { ok: true } | { error: string; field?: keyof CatalogItemInput };
+export type CatalogResult = { ok: true; id: string } | { error: string; field?: keyof CatalogItemInput };
 
 function refresh() {
   revalidatePath("/admin/catalog");
@@ -82,7 +82,7 @@ export async function saveCatalogItem(id: string | null, input: CatalogItemInput
 
   refresh();
   revalidatePath("/admin");
-  return { ok: true };
+  return { ok: true, id: saved[0].id };
 }
 
 /**
@@ -101,5 +101,5 @@ export async function setCatalogItemActive(id: string, active: boolean): Promise
   }
 
   refresh();
-  return { ok: true };
+  return { ok: true, id };
 }
