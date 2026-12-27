@@ -207,16 +207,16 @@ export async function addVaccination(visitId: string, input: VaccinationInput): 
 
   const { data: vaccine } = await supabase
     .from("catalog_items")
-    .select("name, type, active")
+    .select("name, type, active, parasite_control")
     .eq("id", v.catalogItemId)
     .maybeSingle();
   const { data: schedules } = await supabase
     .from("vaccine_schedules")
     .select("id, months, days, next_catalog_item_id, next:catalog_items!vaccine_schedules_next_catalog_item_id_fkey(name)")
     .eq("catalog_item_id", v.catalogItemId);
-  // Deworming is a medication, but it has a reminder schedule, so it is given here too.
-  if (!vaccine || !vaccine.active || (vaccine.type !== "vaccine" && !schedules?.length)) {
-    return { error: "Choose a vaccine from the price list." };
+  // Deworming, tick and flea items are given here too, whatever their own type.
+  if (!vaccine || !vaccine.active || (vaccine.type !== "vaccine" && !vaccine.parasite_control && !schedules?.length)) {
+    return { error: "Choose an item from the price list." };
   }
 
   // The vet must pick when to remind the client when the item has a schedule.

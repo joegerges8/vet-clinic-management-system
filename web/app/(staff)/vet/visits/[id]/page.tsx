@@ -64,7 +64,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
       fetchAll((from, to) =>
         supabase
           .from("catalog_items")
-          .select("id, name, type, price, unit, vaccine_valid_days, barcode, species, price_group, min_kg, max_kg, kg_per_unit")
+          .select("id, name, type, price, unit, vaccine_valid_days, barcode, species, price_group, min_kg, max_kg, kg_per_unit, parasite_control")
           .eq("active", true)
           .order("name")
           .order("id")
@@ -114,6 +114,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
     unit: c.unit,
     validDays: c.vaccine_valid_days,
     reminderOptions: optionsByItem.get(c.id),
+    parasiteControl: c.parasite_control,
     barcode: c.barcode,
     species: c.species,
     priceGroup: c.price_group,
@@ -198,7 +199,8 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
             items={items ?? []}
             catalog={catalog}
             patient={patient}
-            vaccines={forPet.filter((c) => c.type === "vaccine" || c.reminderOptions?.length)}
+            vaccines={forPet.filter((c) => !c.parasiteControl && (c.type === "vaccine" || c.reminderOptions?.length))}
+            treatments={forPet.filter((c) => c.parasiteControl)}
             doctors={doctors}
             busy={busy}
             doctor={visit.doctor}

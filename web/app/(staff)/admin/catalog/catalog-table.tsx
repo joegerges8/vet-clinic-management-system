@@ -215,7 +215,13 @@ const ItemRow = memo(function ItemRow({
       </td>
       <td className="px-4 py-2">
         {i.parasite_control ? PARASITE_NAME : TYPE_NAME[i.type]}
-        {i.species && <span className="text-muted-foreground"> · {i.species === "dog" ? "Dogs" : "Cats"} only</span>}
+        {/* "Dogs and cats" only on treatments: most other products (leashes, food...) were never sorted by animal. */}
+        {(i.species || i.parasite_control) && (
+          <span className="text-muted-foreground">
+            {" · "}
+            {i.species === "dog" ? "Dogs only" : i.species === "cat" ? "Cats only" : "Dogs and cats"}
+          </span>
+        )}
         {i.price_group && (
           <span className="block text-xs text-muted-foreground">
             By weight: {i.price_group}, {bandRange({ minKg: i.min_kg, maxKg: i.max_kg })}

@@ -4,6 +4,7 @@ import { PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { ItemSearch } from "@/components/item-search";
 import { SuggestInput } from "@/components/suggest-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -99,6 +100,7 @@ export function VaccinesTab({
   readOnly,
   vaccinations,
   vaccines,
+  treatments,
   today,
   weightKg,
 }: {
@@ -106,13 +108,13 @@ export function VaccinesTab({
   readOnly: boolean;
   vaccinations: VisitVaccination[];
   vaccines: CatalogOption[];
+  /** Every item of the price list's "Deworming, ticks & fleas" tab that suits the patient. */
+  treatments: CatalogOption[];
   today: string;
   /** Latest weight, for pills dosed by weight (deworming dog pill: 1 per 10 kg). */
   weightKg: number | null;
 }) {
   const { pending, run } = useRecordAction();
-  const parasite = vaccines.filter((v) => isParasiteControl(v.name));
-  const shots = vaccines.filter((v) => !isParasiteControl(v.name));
 
   return (
     <div className="space-y-4">
@@ -160,7 +162,7 @@ export function VaccinesTab({
         <GiveForm
           visitId={visitId}
           today={today}
-          items={shots}
+          items={vaccines}
           weightKg={weightKg}
           idPrefix="vacc"
           title="Give a vaccine"
@@ -168,11 +170,12 @@ export function VaccinesTab({
           recordLabel="Record vaccine"
         />
       )}
-      {!readOnly && parasite.length > 0 && (
+      {!readOnly && treatments.length > 0 && (
         <GiveForm
           visitId={visitId}
           today={today}
-          items={parasite}
+          items={treatments}
+          searchable
           weightKg={weightKg}
           idPrefix="para"
           title="Deworming, ticks and fleas"
@@ -184,16 +187,12 @@ export function VaccinesTab({
   );
 }
 
-/** Deworming and tick/flea treatments get their own section under "Give a vaccine". */
-function isParasiteControl(name: string) {
-  return /worm|tick|flea|parasit/i.test(name);
-}
-
 /** One "give" form: pick an item from the price list, set the reminder, record it (and bill it). */
 function GiveForm({
   visitId,
   today,
   items: vaccines,
+  searchable = false,
   weightKg,
   idPrefix,
   title,
@@ -203,6 +202,8 @@ function GiveForm({
   visitId: string;
   today: string;
   items: CatalogOption[];
+  /** A long list: type to search it, instead of a plain drop-down. */
+  searchable?: boolean;
   weightKg: number | null;
   idPrefix: string;
   title: string;
@@ -245,6 +246,12 @@ function GiveForm({
       setNextDue(
         !opts.length && item?.validDays ? addDays(given, item.validDays) : "",
       );
+  }
+
+  function choose(id: string) {
+    setVaccineId(id);
+    setQtyEdit(null);
+    suggest(id, dateGiven, "");
   }
 
   function add() {
@@ -293,23 +300,23 @@ function GiveForm({
       <legend className="px-1 text-sm font-medium">{title}</legend>
       <div className="space-y-1.5">
         <Label htmlFor={`${idPrefix}-item`}>{itemLabel}</Label>
-        <select
-          id={`${idPrefix}-item`}
-          className={SELECT_CLASS + " bg-white"}
-          value={vaccineId}
-          onChange={(e) => {
-            setVaccineId(e.target.value);
-            setQtyEdit(null);
-            suggest(e.target.value, dateGiven, "");
-          }}
-        >
-          <option value="">Choose from the price list…</option>
-          {vaccines.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.name} — {formatMoney(v.price)}
-            </option>
-          ))}
-        </select>
+        {searchable ? (
+          <ItemSearch id={`${idPrefix}-item`} className="bg-white" items={vaccines} value={vaccineId} onChange={choose} />
+        ) : (
+          <select
+            id={`${idPrefix}-item`}
+            className={SELECT_CLASS + " bg-white"}
+            value={vaccineId}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option value="">Choose from the price list…</option>
+            {vaccines.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} — {formatMoney(v.price)}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       {options.length > 0 && (
         <ReminderChoice

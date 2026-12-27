@@ -38,6 +38,7 @@ export function VisitForm({
   catalog,
   patient,
   vaccines,
+  treatments,
   doctors,
   busy,
   doctor,
@@ -57,6 +58,8 @@ export function VisitForm({
   patient: PricingPatient;
   /** Vaccine-tab choices, already narrowed to the patient's species. */
   vaccines: CatalogOption[];
+  /** The price list's "Deworming, ticks & fleas" tab, also narrowed to the species. */
+  treatments: CatalogOption[];
   doctors: Doctor[];
   /** Doctor id → the pet they are with now. */
   busy: Record<string, string>;
@@ -175,6 +178,7 @@ export function VisitForm({
               readOnly={!editable}
               vaccinations={vaccinations}
               vaccines={vaccines}
+              treatments={treatments}
               today={today}
               weightKg={pricingPatient.weightKg}
             />

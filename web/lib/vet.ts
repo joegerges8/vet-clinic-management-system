@@ -206,6 +206,8 @@ export type CatalogOption = {
   validDays: number | null;
   /** "Remind after" choices; an item with some is shown in the Vaccines tab even if it is not a vaccine. */
   reminderOptions?: ReminderOption[];
+  /** In the price list's "Deworming, ticks & fleas" tab: given in that section of the Vaccines tab. */
+  parasiteControl?: boolean;
   /** From the old POS; a scan or a typed code finds the item. */
   barcode?: string | null;
   /** "dog" or "cat" when the item is for one animal only; null or missing: both. */
