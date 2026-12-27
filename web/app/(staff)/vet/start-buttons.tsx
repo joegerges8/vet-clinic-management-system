@@ -1,7 +1,8 @@
 "use client";
 
+import { LoaderIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { DOCTOR_CHANGED_EVENT } from "@/components/current-doctor";
@@ -24,24 +25,33 @@ export function StartButtons({
   visitId: string;
   doctors: Doctor[];
   busy: Record<string, string>;
-  /** "open": go to the visit form; "refresh": stay on the visit page and reload it. */
+  /** "open": go to the visit form; "refresh": stay on the visit page (the action brings it updated). */
   then?: "open" | "refresh";
 }) {
   const router = useRouter();
   const [starting, startStarting] = useTransition();
+  /** The doctor clicked last: their button shows that the visit is opening. */
+  const [chosen, setChosen] = useState("");
+
+  // Fetch the visit page's frame ahead, so it appears as soon as the visit has started.
+  useEffect(() => {
+    if (then === "open") router.prefetch(`/vet/visits/${visitId}`);
+  }, [router, then, visitId]);
 
   function start(doctor: Doctor) {
+    setChosen(doctor.id);
     startStarting(async () => {
-      const result = await startVisit(visitId, doctor.id);
+      const result = await startVisit(visitId, doctor.id, then === "open");
       if ("error" in result) {
         toast.error(result.error);
         return;
       }
-      if (then === "open") router.push(`/vet/visits/${visitId}`);
-      else {
+      if (then === "open") {
+        // Its own transition: the buttons stay off until the visit is on screen.
+        startStarting(() => router.push(`/vet/visits/${visitId}`));
+      } else {
         toast.success(`Dr ${doctor.name} started the consultation.`);
         window.dispatchEvent(new Event(DOCTOR_CHANGED_EVENT)); // top bar shows the doctor
-        router.refresh();
       }
     });
   }
@@ -59,7 +69,7 @@ export function StartButtons({
           title={busy[d.id] ? `Dr ${d.name} is with ${busy[d.id]}` : `Dr ${d.name} takes this patient`}
           onClick={() => start(d)}
         >
-          Dr {d.name}
+          {starting && chosen === d.id && <LoaderIcon className="animate-spin" />} Dr {d.name}
         </Button>
       ))}
     </div>

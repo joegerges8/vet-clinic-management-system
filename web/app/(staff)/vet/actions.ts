@@ -75,15 +75,18 @@ async function busyMessage(supabase: Supabase, doctorId: string): Promise<string
 /**
  * Start: the chosen doctor takes the patient; the visit moves to "with the vet".
  * The vets share one login, so the doctor is picked on the Start button.
+ * `leaving`: the browser goes to the visit page next. The page it leaves is then not reloaded, which
+ * would only delay the visit; the patient list updates by itself (live).
  */
-export async function startVisit(visitId: string, doctorId: string): Promise<ActionResult> {
-  const staff = await requireRole(["vet"]);
+export async function startVisit(visitId: string, doctorId: string, leaving: boolean): Promise<ActionResult> {
+  const supabase = await createClient();
+  const [staff, { data: doctor }] = await Promise.all([
+    requireRole(["vet"]),
+    supabase.from("doctors").select("active").eq("id", doctorId).maybeSingle(),
+  ]);
   if (staff.role !== "vet") return { error: "Only the vets can take a patient." }; // admins may look, not take
   if (!isUuid(visitId)) return { error: "Unknown visit." };
   if (!isUuid(doctorId)) return { error: "Choose the doctor who takes this patient." };
-
-  const supabase = await createClient();
-  const { data: doctor } = await supabase.from("doctors").select("active").eq("id", doctorId).maybeSingle();
   if (!doctor?.active) return { error: "Unknown doctor." };
 
   const { data, error } = await supabase
@@ -111,7 +114,7 @@ export async function startVisit(visitId: string, doctorId: string): Promise<Act
     return { error: "This visit is no longer waiting." };
   }
 
-  refresh(visitId, data.owner_id);
+  if (!leaving) refresh(visitId, data.owner_id);
   return { ok: true };
 }
 

@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/client";
 import { minutesSince, useLiveBoard } from "@/lib/use-live-board";
 import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
 
+import { CancelVisitDialog } from "../customers/cancel-visit-dialog";
 import { StartButtons } from "./start-buttons";
 
 /**
@@ -65,6 +66,7 @@ export function PatientList({
         {waiting.map((v) => (
           <Row key={v.id} visit={v} today={today} now={now}>
             {canStart && <StartButtons visitId={v.id} doctors={doctors} busy={busy} />}
+            <CancelVisitDialog visitId={v.id} petName={v.petName} />
           </Row>
         ))}
       </Section>
@@ -104,7 +106,7 @@ function Section({
   );
 }
 
-/** A waiting patient; `children` is the Start buttons. */
+/** A waiting patient; `children` is the Start and Cancel buttons. */
 function Row({
   visit: v,
   today,
@@ -177,6 +179,7 @@ function SeenRow({ visit: v }: { visit: SeenVisit }) {
       <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[v.status]}`}>
         {VISIT_STATUS_LABEL[v.status]}
       </span>
+      {v.status === "in_consultation" && <CancelVisitDialog visitId={v.id} petName={v.petName} />}
       <Link
         href={`/vet/visits/${v.id}`}
         className={buttonVariants({ variant: v.status === "in_consultation" ? "default" : "outline", size: "sm" })}

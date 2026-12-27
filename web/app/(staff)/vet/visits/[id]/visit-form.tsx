@@ -15,9 +15,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import type { Doctor } from "@/lib/board";
 import { formatDate, formatMoney } from "@/lib/format";
-import { addDays, fitsSpecies, type CatalogOption, type ConsultationInput } from "@/lib/vet";
+import { useCatalog } from "@/lib/use-catalog";
+import { addDays, type CatalogOption, type ConsultationInput } from "@/lib/vet";
 import { EDITABLE_STATUSES, type VisitStatus } from "@/lib/visit";
 
+import { CancelVisitDialog } from "../../../customers/cancel-visit-dialog";
 import { finishVisit } from "../../actions";
 import { StartButtons } from "../../start-buttons";
 import { SwitchDoctor } from "./switch-doctor";
@@ -35,7 +37,7 @@ export function VisitForm({
   vaccinations,
   prescriptions,
   items,
-  catalog,
+  medications,
   patient,
   vaccines,
   treatments,
@@ -53,7 +55,7 @@ export function VisitForm({
   vaccinations: VisitVaccination[];
   prescriptions: VisitPrescription[];
   items: VisitInvoiceItem[];
-  catalog: CatalogOption[];
+  medications: CatalogOption[];
   /** Species and latest recorded weight, for services priced by weight. */
   patient: PricingPatient;
   /** Vaccine-tab choices, already narrowed to the patient's species. */
@@ -69,6 +71,8 @@ export function VisitForm({
   // Editable during the consultation and after Finish, until reception closes the visit.
   const editable = EDITABLE_STATUSES.includes(status);
   const { values, set, state, fieldErrors, flush } = useConsultationAutosave(visitId, consultation, editable);
+  // Loaded here, not in the Billing tab, so it is ready by the time the vet opens that tab.
+  const { catalog, catalogState } = useCatalog(editable);
   // Weight-priced services follow the weight as it is typed in the exam; until then, the last one recorded.
   const typedKg = Number(values.weight_kg.trim().replace(",", "."));
   const pricingPatient: PricingPatient =
@@ -189,7 +193,7 @@ export function VisitForm({
               visitId={visitId}
               readOnly={!editable}
               prescriptions={prescriptions}
-              medications={catalog.filter((c) => c.type === "medication" && fitsSpecies(c, patient.species))}
+              medications={medications}
               allergies={allergies}
             />
           </TabsContent>
@@ -200,6 +204,7 @@ export function VisitForm({
               readOnly={!editable}
               items={items}
               catalog={catalog}
+              catalogState={catalogState}
               patient={pricingPatient}
               emptyText="Nothing billed yet. Vaccines and prescriptions from the price list are added here when you record them."
               note="Reception can also add or remove items before the customer pays."
@@ -235,7 +240,7 @@ function Field({
   );
 }
 
-/** Status of the visit, autosave indicator and the main action: Start, Finish or Reopen. */
+/** Status of the visit, autosave indicator and the actions: Start or Finish, and Cancel. */
 function StatusBar({
   visitId,
   status,
@@ -300,7 +305,10 @@ function StatusBar({
         <span className="text-sm text-muted-foreground">This visit is {status}. Its record can no longer be changed.</span>
       )}
 
-      <div className="ml-auto">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        {(status === "waiting" || status === "in_consultation") && (
+          <CancelVisitDialog visitId={visitId} petName={petName} beforeCancel={flush} goTo="/vet" />
+        )}
         {status === "waiting" && <StartButtons visitId={visitId} doctors={doctors} busy={busy} then="refresh" />}
         {status === "in_consultation" && (
           <Button disabled={pending} onClick={() => setConfirming(true)}>

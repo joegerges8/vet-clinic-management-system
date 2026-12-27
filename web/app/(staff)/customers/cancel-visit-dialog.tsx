@@ -22,7 +22,21 @@ import { cancelVisit } from "./visit-actions";
 const QUICK_REASONS = ["Customer left", "Opened by mistake", "Rebooked for another day"] as const;
 
 /** Small "Cancel" button that asks why, then cancels the visit (or, with `what`, the counter bill of a customer). */
-export function CancelVisitDialog({ visitId, petName, what = "visit" }: { visitId: string; petName: string; what?: "visit" | "bill" }) {
+export function CancelVisitDialog({
+  visitId,
+  petName,
+  what = "visit",
+  beforeCancel,
+  goTo,
+}: {
+  visitId: string;
+  petName: string;
+  what?: "visit" | "bill";
+  /** Runs just before cancelling (the vet's form saves what was typed: a cancelled visit can no longer be changed). */
+  beforeCancel?: () => Promise<unknown>;
+  /** Page to open once cancelled; by default the current page is refreshed. */
+  goTo?: string;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState("");
@@ -44,6 +58,7 @@ export function CancelVisitDialog({ visitId, petName, what = "visit" }: { visitI
       return;
     }
     startSaving(async () => {
+      await beforeCancel?.();
       const result = await cancelVisit({ visitId, reason });
       if ("error" in result) {
         setError(result.error);
@@ -52,7 +67,8 @@ export function CancelVisitDialog({ visitId, petName, what = "visit" }: { visitI
       toast.success(`${what === "bill" ? "Bill" : "Visit"} for ${petName} cancelled.`);
       setOpen(false);
       reset();
-      router.refresh();
+      if (goTo) router.push(goTo);
+      else router.refresh();
     });
   }
 
