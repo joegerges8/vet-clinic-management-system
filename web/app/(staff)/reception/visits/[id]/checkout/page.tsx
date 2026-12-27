@@ -11,7 +11,8 @@ import { formatDate, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
-import { addDays } from "@/lib/vet";
+import type { LineReminderInfo } from "@/components/line-reminder";
+import { addDays, fitsSpecies, type ReminderOption } from "@/lib/vet";
 import { cents } from "@/lib/billing";
 import { EDITABLE_STATUSES, VISIT_STATUS_CLASS, VISIT_STATUS_LABEL, visitReason } from "@/lib/visit";
 
@@ -50,17 +51,21 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
         .maybeSingle(),
       supabase
         .from("invoice_items")
-        .select("id, description, qty, unit_price, discount, line_total")
+        .select("id, description, qty, unit_price, discount, line_total, catalog_item_id, item:catalog_items(parasite_control, species)")
         .eq("visit_id", id)
         .order("created_at"),
-      supabase.from("vaccinations").select("vaccine_name, next_due_date").eq("visit_id", id).order("created_at"),
+      supabase.from("vaccinations").select("vaccine_name, next_due_date, invoice_item_id").eq("visit_id", id).order("created_at"),
       supabase.from("prescriptions").select("medication, dose, frequency, duration").eq("visit_id", id).order("created_at"),
       supabase.from("payments").select("id, amount, method, reference, paid_at").eq("visit_id", id).order("paid_at"),
     ]);
   if (!visit || !visit.pet || !visit.owner) notFound();
 
   const today = todayInBeirut();
-  const [weight, { data: upcoming }] = await Promise.all([
+  // Counter sale: deworming, tick and flea items bought for this pet can have a reminder, like in the vet's form.
+  const remindable = visit.counter_sale
+    ? (items ?? []).filter((i) => i.item?.parasite_control && fitsSpecies(i.item, visit.pet!.species))
+    : [];
+  const [weight, { data: upcoming }, { data: schedules }] = await Promise.all([
     // For services priced by weight (shower, cut, neutering...): the latest weight the vet recorded.
     latestWeight(supabase, visit.pet_id),
     // Next appointment: already booked, or suggested from the vet's follow-up and the vaccines' next due dates.
@@ -72,7 +77,24 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
       .gte("scheduled_at", new Date().toISOString())
       .order("scheduled_at")
       .limit(3),
+    remindable.length > 0
+      ? supabase
+          .from("vaccine_schedules")
+          .select("id, catalog_item_id, months, days")
+          .in("catalog_item_id", remindable.map((i) => i.catalog_item_id!))
+          .order("sort")
+      : { data: null },
   ]);
+  const reminderLines: Record<string, LineReminderInfo> = {};
+  for (const line of remindable) {
+    const options: ReminderOption[] = (schedules ?? [])
+      .filter((s) => s.catalog_item_id === line.catalog_item_id)
+      .map((s) => ({ id: s.id, months: s.months, days: s.days, nextItemId: null, nextName: null }));
+    reminderLines[line.id] = {
+      options,
+      nextDue: (vaccinations ?? []).find((v) => v.invoice_item_id === line.id)?.next_due_date ?? null,
+    };
+  }
   const suggestions: { label: string; href: string }[] = [];
   const followUpDays = visit.consultation?.follow_up_days;
   if (followUpDays) {
@@ -106,7 +128,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
           <ChevronLeftIcon className="size-4" /> Waiting board
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold">{sale ? "Counter sale" : `Checkout: ${visit.pet.name}`}</h1>
+          <h1 className="text-2xl font-semibold">{sale ? "Counter sale" : "Checkout"}: {visit.pet.name}</h1>
           <Link href={`/customers/${visit.owner_id}`} className="text-muted-foreground hover:underline">
             {ownerName}
           </Link>
@@ -166,10 +188,12 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
             visitId={visit.id}
             readOnly={!editable}
             items={items ?? []}
-            // A counter sale offers every item: the owner of a dog may buy cat food.
+            // A counter sale offers items for both animals: the owner of a dog may buy cat food.
             patient={sale ? undefined : { species: visit.pet.species, ...weight }}
             allowCustom
             quickServices={!sale}
+            counterSale={sale}
+            reminders={sale ? { today, lines: reminderLines } : undefined}
             emptyText={sale ? "Nothing on the bill yet. Search for an item below or scan its barcode." : "The vet did not bill anything. Add items from the price list."}
             note={
               sale
@@ -179,7 +203,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
           />
           {sale && editable && (payments ?? []).length === 0 && (
             <div className="mt-3 flex justify-end">
-              <CancelVisitDialog visitId={visit.id} petName={ownerName} what="bill" />
+              <CancelVisitDialog visitId={visit.id} petName={visit.pet.name} what="bill" />
             </div>
           )}
         </div>

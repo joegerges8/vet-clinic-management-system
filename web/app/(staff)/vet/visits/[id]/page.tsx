@@ -78,12 +78,11 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
       supabase
         .from("visits")
         .select(
-          "id, status, reason, arrived_at, doctor:doctors(name), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions), of:pets!inner(visits!inner(id))",
+          "id, status, counter_sale, reason, arrived_at, doctor:doctors(name), invoice_items(description, qty), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions), of:pets!inner(visits!inner(id))",
         )
         .eq("of.visits.id", id) // the other visits of this visit's pet
         .neq("id", id)
         .neq("status", "cancelled")
-        .eq("counter_sale", false)
         .order("arrived_at", { ascending: false })
         .limit(50),
       supabase
@@ -144,6 +143,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
     consultation: v.consultation,
     vaccinations: v.vaccinations,
     prescriptions: v.prescriptions,
+    bought: v.counter_sale ? v.invoice_items : null,
   }));
 
   // Weight over time: past visits (oldest first) plus today's, if already weighed.

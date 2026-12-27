@@ -11,7 +11,7 @@ export async function loadCatalog(
   const { data, error } = await fetchAll((from, to) =>
     supabase
       .from("catalog_items")
-      .select("id, name, type, price, unit, vaccine_valid_days, barcode, species, price_group, min_kg, max_kg, kg_per_unit")
+      .select("id, name, type, price, unit, vaccine_valid_days, barcode, species, price_group, min_kg, max_kg, kg_per_unit, parasite_control")
       .eq("active", true)
       .order("name")
       .order("id")
@@ -32,6 +32,7 @@ export async function loadCatalog(
       minKg: c.min_kg,
       maxKg: c.max_kg,
       kgPerUnit: c.kg_per_unit,
+      parasiteControl: c.parasite_control,
     })),
   };
 }

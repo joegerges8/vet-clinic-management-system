@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
+import { COUNTER_ITEMS_ONLY, soldAtCounter } from "@/lib/vet";
 import { EDITABLE_STATUSES } from "@/lib/visit";
 
 type Supabase = SupabaseClient<Database>;
@@ -14,8 +15,8 @@ type Supabase = SupabaseClient<Database>;
 export async function editableVisit(
   supabase: Supabase,
   visitId: string,
-): Promise<{ visit: { id: string; pet_id: string; owner_id: string } } | { error: string }> {
-  const { data } = await supabase.from("visits").select("id, status, pet_id, owner_id").eq("id", visitId).maybeSingle();
+): Promise<{ visit: { id: string; pet_id: string; owner_id: string; counter_sale: boolean } } | { error: string }> {
+  const { data } = await supabase.from("visits").select("id, status, pet_id, owner_id, counter_sale").eq("id", visitId).maybeSingle();
   if (!data) return { error: "Unknown visit." };
   if (data.status === "waiting") return { error: "Start the consultation first." };
   if (!EDITABLE_STATUSES.includes(data.status)) {
@@ -32,13 +33,21 @@ export async function addBillLine(
   qty: number,
   /** The line's id, when the browser already chose it. */
   lineId?: string,
+  /** A bill without a visit: only what may be sold at the counter. */
+  counterSale = false,
 ): Promise<{ error: string } | null> {
   const { data: item } = await supabase
     .from("catalog_items")
-    .select("name, price, active")
+    .select("name, price, active, type, parasite_control, price_group")
     .eq("id", catalogItemId)
     .maybeSingle();
   if (!item || !item.active) return { error: "This item is not on the price list any more." };
+  if (
+    counterSale &&
+    !soldAtCounter({ type: item.type, parasiteControl: item.parasite_control, priceGroup: item.price_group })
+  ) {
+    return { error: COUNTER_ITEMS_ONLY };
+  }
 
   const { error } = await supabase
     .from("invoice_items")

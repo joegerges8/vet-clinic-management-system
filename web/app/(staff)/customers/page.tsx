@@ -93,7 +93,7 @@ function FinishedRow({ visit: v, showReceipt }: { visit: FinishedVisit; showRece
           <span className="text-sm text-muted-foreground tabular-nums">{formatPhone(v.phone)}</span>
         </div>
         <p className="truncate text-sm text-muted-foreground">
-          {!v.counterSale && `${v.petName} (${v.species === "cat" ? "Cat" : "Dog"}) — `}
+          {`${v.petName} (${v.species === "cat" ? "Cat" : "Dog"}) — `}
           {visitReason(v.reason)}
           {v.doctorName && ` · Dr ${v.doctorName}`}
         </p>

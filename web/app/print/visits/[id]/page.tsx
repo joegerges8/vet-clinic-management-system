@@ -128,11 +128,9 @@ export default async function PrintVisitPage({ params, searchParams }: PageProps
               {owner}
               {ownerPhone && !small && <span className="text-zinc-600"> · {ownerPhone}</span>}
             </Row>
-            {!visit.counter_sale && (
-              <Row label="Pet" small={small}>
-                {pet}
-              </Row>
-            )}
+            <Row label="Pet" small={small}>
+              {pet}
+            </Row>
             {visit.doctor?.name && (
               <Row label="Vet" small={small}>
                 Dr {visit.doctor.name}

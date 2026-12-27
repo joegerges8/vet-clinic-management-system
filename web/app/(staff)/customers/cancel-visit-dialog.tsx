@@ -21,7 +21,7 @@ import { cancelVisit } from "./visit-actions";
 
 const QUICK_REASONS = ["Customer left", "Opened by mistake", "Rebooked for another day"] as const;
 
-/** Small "Cancel" button that asks why, then cancels the visit (or, with `what`, the counter bill of a customer). */
+/** Small "Cancel" button that asks why, then cancels the visit (or, with `what`, a counter bill). */
 export function CancelVisitDialog({
   visitId,
   petName,

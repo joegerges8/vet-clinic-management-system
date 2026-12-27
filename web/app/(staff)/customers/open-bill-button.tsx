@@ -11,7 +11,7 @@ import { openBill } from "./visit-actions";
 
 /**
  * "Open bill": sells something at the counter without a visit, and goes straight to its checkout.
- * When the customer already has an open bill, it goes back to that one.
+ * The bill is for this pet; when the pet already has an open bill, it goes back to that one.
  */
 export function OpenBillButton({ petId, hasOpenBill }: { petId: string; hasOpenBill: boolean }) {
   const router = useRouter();

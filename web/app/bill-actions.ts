@@ -14,8 +14,9 @@ import {
   type PaymentInput,
 } from "@/lib/billing";
 import { isUuid } from "@/lib/owner";
+import { todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
-import { invoiceItemSchema, type InvoiceItemInput } from "@/lib/vet";
+import { addDays, addMonthsDays, FIRST_REMINDER_DAYS, fitsSpecies, invoiceItemSchema, type InvoiceItemInput } from "@/lib/vet";
 
 export type BillResult = { ok: true } | { error: string };
 export type CloseResult = { receiptNo: string | null } | { error: string };
@@ -46,7 +47,14 @@ export async function addInvoiceItem(visitId: string, input: InvoiceItemInput): 
   const found = await editableVisit(supabase, visitId);
   if ("error" in found) return found;
 
-  const billError = await addBillLine(supabase, visitId, parsed.data.catalogItemId, parsed.data.qty, parsed.data.lineId);
+  const billError = await addBillLine(
+    supabase,
+    visitId,
+    parsed.data.catalogItemId,
+    parsed.data.qty,
+    parsed.data.lineId,
+    found.visit.counter_sale,
+  );
   if (billError) return billError;
 
   refresh(visitId, found.visit.owner_id);
@@ -134,6 +142,68 @@ export async function updateInvoiceItem(visitId: string, itemId: string, input: 
   if (error) {
     console.error("updateInvoiceItem failed", error);
     return { error: `The line could not be changed. ${TRY_AGAIN}` };
+  }
+
+  refresh(visitId, found.visit.owner_id);
+  return { ok: true };
+}
+
+/**
+ * Sets when to remind the client about a deworming, tick or flea item sold on a counter bill (reception).
+ * `nextDue` "" removes the reminder. It is saved as a dose given today, tied to the bill line: the database
+ * then schedules the WhatsApp message, and drops it if the line is removed or the bill is cancelled.
+ */
+export async function setLineReminder(visitId: string, itemId: string, nextDue: string): Promise<BillResult> {
+  await requireRole(["reception"]);
+  if (!isUuid(visitId) || !isUuid(itemId)) return { error: "Unknown item." };
+
+  const supabase = await createClient();
+  const found = await editableVisit(supabase, visitId);
+  if ("error" in found) return found;
+
+  if (nextDue === "") {
+    const { error } = await supabase.from("vaccinations").delete().eq("invoice_item_id", itemId).eq("visit_id", visitId);
+    if (error) {
+      console.error("setLineReminder delete failed", error);
+      return { error: `The reminder could not be removed. ${TRY_AGAIN}` };
+    }
+    refresh(visitId, found.visit.owner_id);
+    return { ok: true };
+  }
+
+  const today = todayInBeirut();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDue) || Number.isNaN(Date.parse(nextDue))) return { error: "Enter a valid date." };
+  if (nextDue < addDays(today, FIRST_REMINDER_DAYS)) {
+    return { error: "Choose a date at least 4 days from today: the message is sent 3 days before." };
+  }
+  if (nextDue > addMonthsDays(today, 24, 0)) return { error: "Choose a date within 2 years." };
+
+  const { data: line } = await supabase
+    .from("invoice_items")
+    .select("description, catalog_item_id, item:catalog_items(parasite_control, species), visit:visits(counter_sale, pet:pets(species))")
+    .eq("id", itemId)
+    .eq("visit_id", visitId)
+    .maybeSingle();
+  if (!line) return { error: "This line is no longer on the bill." };
+  if (!line.visit?.counter_sale || !line.item?.parasite_control || !fitsSpecies(line.item, line.visit.pet?.species)) {
+    return { error: "This item cannot have a reminder for this pet." };
+  }
+
+  const { error } = await supabase.from("vaccinations").upsert(
+    {
+      invoice_item_id: itemId,
+      visit_id: visitId,
+      pet_id: found.visit.pet_id,
+      catalog_item_id: line.catalog_item_id,
+      vaccine_name: line.description,
+      date_given: today,
+      next_due_date: nextDue,
+    },
+    { onConflict: "invoice_item_id" },
+  );
+  if (error) {
+    console.error("setLineReminder failed", error);
+    return { error: `The reminder could not be saved. ${TRY_AGAIN}` };
   }
 
   refresh(visitId, found.visit.owner_id);

@@ -57,7 +57,8 @@ export async function openVisit(input: OpenVisitInput): Promise<OpenVisitResult>
 
 /**
  * Opens a bill for something bought at the counter, without a visit (reception). It starts at "ready to pay",
- * so no vet sees it. A customer has one open bill at a time: opening again returns that one.
+ * so it does not join the vets' waiting list. The bill belongs to this pet, which has one open bill at a time:
+ * opening again returns that one.
  */
 export async function openBill(petId: string): Promise<OpenVisitResult> {
   await requireRole(["reception"]);
@@ -77,7 +78,7 @@ export async function openBill(petId: string): Promise<OpenVisitResult> {
     const { data: current } = await supabase
       .from("visits")
       .select("id")
-      .eq("owner_id", pet.owner_id)
+      .eq("pet_id", petId)
       .eq("counter_sale", true)
       .in("status", OPEN_STATUSES)
       .maybeSingle();

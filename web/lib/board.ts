@@ -122,8 +122,6 @@ export type FinishedVisit = {
   closedAt: string;
   reason: string;
   receiptNo: string | null;
-  /** A bill opened at the counter, without a visit. */
-  counterSale: boolean;
   ownerId: string;
   ownerName: string;
   phone: string;
@@ -139,7 +137,7 @@ export async function loadFinishedToday(supabase: SupabaseClient<Database>, sinc
   const { data, error } = await supabase
     .from("visits")
     .select(
-      "id, closed_at, reason, receipt_no, counter_sale, owner_id, pet:pets(name, species), owner:owners(first_name, last_name, phone), doctor:doctors(name), payments(amount)",
+      "id, closed_at, reason, receipt_no, owner_id, pet:pets(name, species), owner:owners(first_name, last_name, phone), doctor:doctors(name), payments(amount)",
     )
     .eq("status", "closed")
     .gte("closed_at", sinceIso)
@@ -151,7 +149,6 @@ export async function loadFinishedToday(supabase: SupabaseClient<Database>, sinc
     closedAt: v.closed_at ?? "",
     reason: v.reason,
     receiptNo: v.receipt_no,
-    counterSale: v.counter_sale,
     ownerId: v.owner_id,
     ownerName: v.owner ? `${v.owner.first_name} ${v.owner.last_name}` : "",
     phone: v.owner?.phone ?? "",

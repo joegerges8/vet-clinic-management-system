@@ -14,6 +14,9 @@ export function addMonthsDays(date: string, months: number, days: number): strin
   return addDays(base.toISOString().slice(0, 10), days);
 }
 
+/** WhatsApp reminders go out 3 days before the due date at 10:00, so the first due date that still gets one is in 4 days. */
+export const FIRST_REMINDER_DAYS = 4;
+
 /** One "remind after" choice for a vaccine (from vaccine_schedules). */
 export type ReminderOption = {
   id: string;
@@ -224,6 +227,17 @@ export type CatalogOption = {
 export function fitsSpecies(item: { species?: string | null }, petSpecies: string | null | undefined): boolean {
   return !item.species || !petSpecies || item.species === petSpecies.toLowerCase();
 }
+
+/**
+ * Whether an item may be sold on a counter bill, without a visit: products, anything in the price list's
+ * "Deworming, ticks & fleas" tab, and showers (the weight bands of the service "Shower").
+ * Vaccines, other services and other medications need a visit.
+ */
+export function soldAtCounter(item: { type: CatalogOption["type"]; parasiteControl?: boolean; priceGroup?: string | null }): boolean {
+  return item.type === "product" || !!item.parasiteControl || item.priceGroup?.trim().toLowerCase() === "shower";
+}
+
+export const COUNTER_ITEMS_ONLY = "Only products, showers, and deworming, tick and flea items can be sold without a visit.";
 
 export const ITEM_TYPE_LABEL: Record<CatalogOption["type"], string> = {
   service: "Services",

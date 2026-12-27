@@ -1016,6 +1016,7 @@ export type Database = {
           created_at: string
           date_given: string
           id: string
+          invoice_item_id: string | null
           next_catalog_item_id: string | null
           next_due_date: string | null
           next_vaccine_name: string | null
@@ -1031,6 +1032,7 @@ export type Database = {
           created_at?: string
           date_given?: string
           id?: string
+          invoice_item_id?: string | null
           next_catalog_item_id?: string | null
           next_due_date?: string | null
           next_vaccine_name?: string | null
@@ -1045,6 +1047,7 @@ export type Database = {
           created_at?: string
           date_given?: string
           id?: string
+          invoice_item_id?: string | null
           next_catalog_item_id?: string | null
           next_due_date?: string | null
           next_vaccine_name?: string | null
@@ -1054,6 +1057,13 @@ export type Database = {
           visit_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "vaccinations_invoice_item_id_fkey"
+            columns: ["invoice_item_id"]
+            isOneToOne: true
+            referencedRelation: "invoice_items"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "vaccinations_catalog_item_id_fkey"
             columns: ["catalog_item_id"]

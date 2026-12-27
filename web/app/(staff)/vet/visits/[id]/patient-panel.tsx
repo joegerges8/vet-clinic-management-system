@@ -186,6 +186,8 @@ export type HistoryVisit = {
     route: string | null;
     instructions: string | null;
   }[];
+  /** What was bought, for a bill opened at the counter without a visit; null for a visit. */
+  bought: { description: string; qty: number }[] | null;
 };
 
 /** Past visits, newest first; each one opens to show the full record. */
@@ -218,7 +220,16 @@ export function Timeline({ visits }: { visits: HistoryVisit[] }) {
                     </div>
                     <ChevronDownIcon className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
                   </summary>
-                  <VisitRecord visit={v} className="border-t p-3" />
+                  {v.bought ? (
+                    <div className="border-t p-3 text-sm">
+                      <Entry
+                        label="Bought"
+                        value={v.bought.map((i) => i.description + (i.qty !== 1 ? ` × ${i.qty}` : "")).join("\n") || "Nothing on the bill yet."}
+                      />
+                    </div>
+                  ) : (
+                    <VisitRecord visit={v} className="border-t p-3" />
+                  )}
                 </details>
               </li>
             );

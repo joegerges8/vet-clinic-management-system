@@ -5,13 +5,14 @@ import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } fr
 import { toast } from "sonner";
 
 import { addCustomInvoiceItem, addInvoiceItem, removeInvoiceItem, updateInvoiceItem, type BillResult } from "@/app/bill-actions";
+import { LineReminder, type LineReminderInfo } from "@/components/line-reminder";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { setBillSaving } from "@/lib/bill-saving";
 import { cents } from "@/lib/billing";
 import { formatDate, formatMoney } from "@/lib/format";
-import { fitsSpecies, ITEM_TYPE_LABEL, type CatalogOption } from "@/lib/vet";
+import { COUNTER_ITEMS_ONLY, fitsSpecies, ITEM_TYPE_LABEL, soldAtCounter, type CatalogOption } from "@/lib/vet";
 import { formatKg, unitsForWeight, weightPrices, type PricingPatient } from "@/lib/weight-pricing";
 
 /**
@@ -238,6 +239,8 @@ export function BillEditor({
   patient,
   allowCustom = false,
   quickServices = true,
+  counterSale = false,
+  reminders,
 }: {
   visitId: string;
   readOnly: boolean;
@@ -254,6 +257,10 @@ export function BillEditor({
   allowCustom?: boolean;
   /** One-click buttons for common services; off for a counter sale, where items are searched or scanned. */
   quickServices?: boolean;
+  /** A bill without a visit: only products, showers, and deworming, tick and flea items can be added. */
+  counterSale?: boolean;
+  /** Counter sale: the lines that can have a reminder (deworming, ticks and fleas), by line id. */
+  reminders?: { today: string; lines: Record<string, LineReminderInfo> };
 }) {
   const { pending, run } = useBillAction();
   // The saved lines plus the changes still being saved, so a scanned item appears at once.
@@ -288,7 +295,10 @@ export function BillEditor({
   }
   // Weight bands are offered through the "Priced by weight" buttons, not as quick-add services.
   // What can be picked for this patient: dog-only items are not offered for a cat, and the other way round.
-  const offered = useMemo(() => (patient ? catalog.filter((c) => fitsSpecies(c, patient.species)) : catalog), [catalog, patient]);
+  const offered = useMemo(
+    () => catalog.filter((c) => (!patient || fitsSpecies(c, patient.species)) && (!counterSale || soldAtCounter(c))),
+    [catalog, patient, counterSale],
+  );
   const services = offered.filter((c) => c.type === "service" && !c.priceGroup);
   const byWeight = useMemo(() => (patient ? weightPrices(catalog, patient) : []), [catalog, patient]);
   // Up to 30 items whose name has the text, or whose barcode starts with it; an exact barcode comes first.
@@ -361,6 +371,11 @@ export function BillEditor({
     const item = catalog.find((c) => c.id === id);
     if (!item) {
       toast.error("Choose an item from the price list.");
+      return;
+    }
+    // A scanned barcode finds any item of the price list.
+    if (counterSale && !soldAtCounter(item)) {
+      toast.error(`${item.name}: ${COUNTER_ITEMS_ONLY}`);
       return;
     }
     // Pills dosed by weight (1 per 10 kg): the quantity comes from the weight unless one was typed.
@@ -442,7 +457,19 @@ export function BillEditor({
                 </tr>
               ) : (
                 <tr key={i.id} className={i.saving ? "text-muted-foreground" : undefined}>
-                  <td className="py-1.5 pr-2">{i.description}</td>
+                  <td className="py-1.5 pr-2">
+                    {i.description}
+                    {reminders?.lines[i.id] && (
+                      <LineReminder
+                        {...reminders.lines[i.id]}
+                        visitId={visitId}
+                        itemId={i.id}
+                        name={i.description}
+                        today={reminders.today}
+                        readOnly={readOnly}
+                      />
+                    )}
+                  </td>
                   <td className="py-1.5 text-right tabular-nums">{i.qty}</td>
                   <td className="py-1.5 text-right tabular-nums">{formatMoney(i.unit_price)}</td>
                   {showDiscount && (
@@ -544,7 +571,7 @@ export function BillEditor({
                     <PlusIcon className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="flex-1">
                       {c.name}
-                      <span className="ml-2 text-xs text-muted-foreground">{ITEM_TYPE_LABEL[c.type]}</span>
+                      <span className="ml-2 text-xs text-muted-foreground">{c.parasiteControl ? "Deworming, ticks & fleas" : ITEM_TYPE_LABEL[c.type]}</span>
                     </span>
                     <span className="tabular-nums">
                       {formatMoney(c.price)}
@@ -558,7 +585,9 @@ export function BillEditor({
           {catalogState !== "ready" ? (
             <p className="text-sm text-muted-foreground">{NOT_LOADED[catalogState]}</p>
           ) : (
-            search.trim() !== "" && matches.length === 0 && <p className="text-sm text-muted-foreground">No item on the price list matches.</p>
+            search.trim() !== "" && matches.length === 0 && (
+              <p className="text-sm text-muted-foreground">No item on the price list matches.{counterSale && ` ${COUNTER_ITEMS_ONLY}`}</p>
+            )
           )}
           {note && <p className="text-xs text-muted-foreground">{note}</p>}
           {allowCustom && <CustomItem visitId={visitId} run={run} showLine={(add) => showChange({ add })} />}
