@@ -9,6 +9,7 @@ import { formatDate, formatPhone, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
 import { loadDoctors } from "@/lib/board";
+import { loadHospitalNotes } from "@/lib/hospital";
 import { createClient } from "@/lib/supabase/server";
 import { consultationToInput, fitsSpecies, type CatalogOption, type ReminderOption } from "@/lib/vet";
 import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
@@ -34,7 +35,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
   const visitQuery = supabase
     .from("visits")
     .select(
-      "id, status, reason, arrived_at, pet_id, owner_id, doctor:doctors(id, name), pet:pets(id, name, species, breed, sex, neutered, birth_date, color, microchip_no, allergies, chronic_conditions, notes, deceased_at), owner:owners(first_name, last_name, phone)",
+      "id, status, reason, arrived_at, hospitalized_at, pet_id, owner_id, doctor:doctors(id, name), pet:pets(id, name, species, breed, sex, neutered, birth_date, color, microchip_no, allergies, chronic_conditions, notes, deceased_at), owner:owners(first_name, last_name, phone)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -50,6 +51,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
     doctors,
     { data: treating },
     { data: schedules },
+    { data: hospitalNotes },
   ] = await Promise.all([
       visitQuery,
       supabase
@@ -64,7 +66,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
         .order("created_at"),
       supabase
         .from("invoice_items")
-        .select("id, description, qty, unit_price, discount, line_total")
+        .select("id, description, qty, unit_price, discount, line_total, created_at")
         .eq("visit_id", id)
         .order("created_at"),
       // Only the items the Vaccines and Prescriptions tabs offer (under 100). The browser loads the whole
@@ -79,7 +81,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
       supabase
         .from("visits")
         .select(
-          "id, status, counter_sale, reason, arrived_at, doctor:doctors(name), invoice_items(description, qty), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions), of:pets!inner(visits!inner(id))",
+          "id, status, counter_sale, reason, arrived_at, doctor:doctors(name), invoice_items(description, qty), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions), hospital_notes(day, note), of:pets!inner(visits!inner(id))",
         )
         .eq("of.visits.id", id) // the other visits of this visit's pet
         .neq("id", id)
@@ -102,6 +104,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
           `id, catalog_item_id, months, days, next_catalog_item_id, next:catalog_items!vaccine_schedules_next_catalog_item_id_fkey(name), item:catalog_items!vaccine_schedules_catalog_item_id_fkey(active, ${ITEM_COLUMNS})`,
         )
         .order("sort"),
+      loadHospitalNotes(supabase, id),
     ]);
   if (!visit || !visit.pet || !visit.owner) notFound();
 
@@ -144,6 +147,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
     consultation: v.consultation,
     vaccinations: v.vaccinations,
     prescriptions: v.prescriptions,
+    hospital_notes: v.hospital_notes,
     bought: v.counter_sale ? v.invoice_items : null,
   }));
 
@@ -165,8 +169,8 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
   return (
     <div className="space-y-4">
       <div className="space-y-1">
-        <Link href="/vet" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ChevronLeftIcon className="size-4" /> Today&apos;s patients
+        <Link href={visit.status === "hospitalized" ? "/hospitalization" : "/vet"} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ChevronLeftIcon className="size-4" /> {visit.status === "hospitalized" ? "Hospitalization" : "Today's patients"}
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           <PetFace species={pet.species} />
@@ -181,6 +185,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
           </span>
           <span className="text-sm text-muted-foreground">
             Arrived {formatDate(visit.arrived_at)} {formatTime(visit.arrived_at)}
+            {visit.hospitalized_at && ` · hospitalized since ${formatDate(visit.hospitalized_at)}`}
           </span>
         </div>
       </div>
@@ -218,6 +223,8 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
             doctors={doctors}
             busy={busy}
             doctor={visit.doctor}
+            hospitalized={!!visit.hospitalized_at}
+            hospitalNotes={hospitalNotes ?? []}
           />
         </div>
       </div>

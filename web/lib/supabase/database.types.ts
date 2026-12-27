@@ -404,6 +404,59 @@ export type Database = {
           },
         ]
       }
+      hospital_notes: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          day: string
+          id: string
+          note: string
+          updated_at: string
+          visit_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          day?: string
+          id?: string
+          note: string
+          updated_at?: string
+          visit_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          day?: string
+          id?: string
+          note?: string
+          updated_at?: string
+          visit_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hospital_notes_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "hospital_notes_visit_id_fkey"
+            columns: ["visit_id"]
+            isOneToOne: false
+            referencedRelation: "visit_balance"
+            referencedColumns: ["visit_id"]
+          },
+          {
+            foreignKeyName: "hospital_notes_visit_id_fkey"
+            columns: ["visit_id"]
+            isOneToOne: false
+            referencedRelation: "visits"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_items: {
         Row: {
           added_by: string | null
@@ -1118,6 +1171,7 @@ export type Database = {
           counter_sale: boolean
           created_by: string | null
           doctor_id: string | null
+          hospitalized_at: string | null
           id: string
           owner_id: string
           pet_id: string
@@ -1138,6 +1192,7 @@ export type Database = {
           counter_sale?: boolean
           created_by?: string | null
           doctor_id?: string | null
+          hospitalized_at?: string | null
           id?: string
           owner_id: string
           pet_id: string
@@ -1157,6 +1212,7 @@ export type Database = {
           counter_sale?: boolean
           created_by?: string | null
           doctor_id?: string | null
+          hospitalized_at?: string | null
           id?: string
           owner_id?: string
           pet_id?: string
@@ -1401,6 +1457,7 @@ export type Database = {
       visit_status:
         | "waiting"
         | "in_consultation"
+        | "hospitalized"
         | "ready_for_payment"
         | "closed"
         | "cancelled"
@@ -1546,6 +1603,7 @@ export const Constants = {
       visit_status: [
         "waiting",
         "in_consultation",
+        "hospitalized",
         "ready_for_payment",
         "closed",
         "cancelled",

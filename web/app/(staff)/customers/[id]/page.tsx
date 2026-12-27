@@ -46,7 +46,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
     supabase
       .from("visits")
       .select(
-        "id, pet_id, status, counter_sale, reason, cancel_reason, arrived_at, pet:pets(name), doctor:doctors(name), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions), invoice_items(description, qty, line_total), payments(amount)",
+        "id, pet_id, status, counter_sale, reason, cancel_reason, arrived_at, pet:pets(name), doctor:doctors(name), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions), hospital_notes(day, note), invoice_items(description, qty, line_total), payments(amount)",
       )
       .eq("owner_id", id)
       .order("arrived_at", { ascending: false })
@@ -172,9 +172,9 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                 {!pet.deceased_at &&
                   (openVisitOf.has(pet.id) ? (
                     <span className="flex items-center gap-1">
-                      {isVet ? (
+                      {isVet || openVisitOf.get(pet.id)!.status === "hospitalized" ? (
                         <Link
-                          href={`/vet/visits/${openVisitOf.get(pet.id)!.id}`}
+                          href={isVet ? `/vet/visits/${openVisitOf.get(pet.id)!.id}` : `/reception/visits/${openVisitOf.get(pet.id)!.id}/checkout`}
                           className={`rounded-full px-2 py-0.5 text-xs font-medium hover:underline ${VISIT_STATUS_CLASS[openVisitOf.get(pet.id)!.status]}`}
                         >
                           {VISIT_STATUS_LABEL[openVisitOf.get(pet.id)!.status]}
@@ -276,7 +276,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                 {visits.map((v) => {
                   const money = balanceOf.get(v.id);
                   const owes = (money?.balance ?? 0) > 0 && v.status !== "cancelled";
-                  const canCheckout = isReception && v.status !== "waiting" && v.status !== "in_consultation" && (money?.total ?? 0) > 0;
+                  const canCheckout = isReception && v.status !== "waiting" && v.status !== "in_consultation" && ((money?.total ?? 0) > 0 || v.status === "hospitalized");
                   const summary = (
                     <div className="space-y-4 text-sm">
                       <div className="flex flex-wrap items-center gap-2">

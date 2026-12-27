@@ -73,8 +73,9 @@ export function SidebarUser({ name, role, badge }: { name: ReactNode; role: stri
  */
 export async function AdminFrame({ staff, children }: { staff: Staff & { role: Role }; children: ReactNode }) {
   const supabase = await createClient();
-  const [{ count: inClinic }, { count: unread }] = await Promise.all([
+  const [{ count: inClinic }, { count: hospitalized }, { count: unread }] = await Promise.all([
     supabase.from("visits").select("id", { count: "exact", head: true }).in("status", OPEN_STATUSES),
+    supabase.from("visits").select("id", { count: "exact", head: true }).eq("status", "hospitalized"),
     supabase
       .from("whatsapp_messages_in")
       .select("id", { count: "exact", head: true })
@@ -89,7 +90,7 @@ export async function AdminFrame({ staff, children }: { staff: Staff & { role: R
           <>
             <SidebarBrand />
 
-            <AdminNav badges={{ "/reception": inClinic ?? 0, "/admin/messages": unread ?? 0 }} />
+            <AdminNav badges={{ "/reception": (inClinic ?? 0) - (hospitalized ?? 0), "/hospitalization": hospitalized ?? 0, "/admin/messages": unread ?? 0 }} />
 
             <SidebarUser name={staff.fullName} role={ROLE_LABEL[staff.role]} badge={initials(staff.fullName)} />
           </>

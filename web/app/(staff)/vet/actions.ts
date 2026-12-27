@@ -7,6 +7,7 @@ import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
 import { addBillLine, editableVisit } from "@/lib/bill";
 import { createClient } from "@/lib/supabase/server";
+import { UNDER_CARE_STATUSES } from "@/lib/visit";
 import {
   addMonthsDays,
   consultationRow,
@@ -28,6 +29,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 /** Pages that show a visit's status or records. */
 function refresh(visitId: string, ownerId?: string) {
   revalidatePath("/vet");
+  revalidatePath("/hospitalization");
   revalidatePath(`/vet/visits/${visitId}`);
   revalidatePath(`/reception/visits/${visitId}/checkout`);
   revalidatePath("/reception");
@@ -35,10 +37,10 @@ function refresh(visitId: string, ownerId?: string) {
 }
 
 /**
- * The visit, if it is with the vet right now (for Finish and Switch doctor).
+ * The visit, if a doctor has the patient: with the vet right now, or hospitalized (for Finish and Switch doctor).
  * Records and the bill use editableVisit: they stay editable after Finish, until the visit is closed.
  */
-async function visitInConsultation(
+async function visitUnderCare(
   supabase: Supabase,
   visitId: string,
 ): Promise<{ visit: { id: string; pet_id: string; owner_id: string } } | { error: string }> {
@@ -46,8 +48,8 @@ async function visitInConsultation(
   const { data } = await supabase.from("visits").select("id, status, pet_id, owner_id").eq("id", visitId).maybeSingle();
   if (!data) return { error: "Unknown visit." };
   if (data.status === "waiting") return { error: "Start the consultation first." };
-  if (data.status !== "in_consultation") {
-    return { error: "This visit is finished. Reopen it to make changes." };
+  if (!UNDER_CARE_STATUSES.includes(data.status)) {
+    return { error: "This visit is already finished." };
   }
   return { visit: data };
 }
@@ -120,14 +122,14 @@ export async function startVisit(visitId: string, doctorId: string, leaving: boo
 
 /**
  * Hand a patient over to another doctor (e.g. the first one has to leave). Only the doctor
- * changes: exam, vaccines, prescriptions and bill stay as they are. The new doctor must be free.
+ * changes: exam, vaccines, prescriptions and bill stay as they are. The new doctor must be free, unless the patient is hospitalized.
  */
 export async function switchDoctor(visitId: string, doctorId: string): Promise<ActionResult> {
   await requireRole(["vet"]);
   if (!isUuid(doctorId)) return { error: "Choose the doctor who takes over." };
 
   const supabase = await createClient();
-  const found = await visitInConsultation(supabase, visitId);
+  const found = await visitUnderCare(supabase, visitId);
   if ("error" in found) return found;
 
   const { data: doctor } = await supabase.from("doctors").select("name, active").eq("id", doctorId).maybeSingle();
@@ -137,7 +139,7 @@ export async function switchDoctor(visitId: string, doctorId: string): Promise<A
     .from("visits")
     .update({ doctor_id: doctorId })
     .eq("id", visitId)
-    .eq("status", "in_consultation");
+    .in("status", UNDER_CARE_STATUSES);
   if (isBusyError(error)) return { error: await busyMessage(supabase, doctorId) };
   if (error) {
     console.error("switchDoctor failed", error);
@@ -148,18 +150,43 @@ export async function switchDoctor(visitId: string, doctorId: string): Promise<A
   return { ok: true };
 }
 
-/** Finish: the visit moves to "ready to pay" on the reception board. */
+/**
+ * Hospitalize: the patient stays at the clinic and the visit stays open, so treatments and bill items can be
+ * added every day. The doctor is free to take other patients.
+ */
+export async function hospitalizeVisit(visitId: string): Promise<ActionResult> {
+  await requireRole(["vet"]);
+  if (!isUuid(visitId)) return { error: "Unknown visit." };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("visits")
+    .update({ status: "hospitalized" })
+    .eq("id", visitId)
+    .eq("status", "in_consultation")
+    .select("owner_id")
+    .maybeSingle();
+  if (error) {
+    console.error("hospitalizeVisit failed", error);
+    return { error: `The patient could not be hospitalized. ${TRY_AGAIN}` };
+  }
+  if (!data) return { error: "Only a patient who is with the vet can be hospitalized. Reload the page." };
+
+  refresh(visitId, data.owner_id);
+  return { ok: true };
+}
+
+/** Finish (or, after a hospital stay, Discharge): the visit moves to "ready to pay" on the reception board. */
 export async function finishVisit(visitId: string): Promise<ActionResult> {
   await requireRole(["vet"]);
   const supabase = await createClient();
-  const found = await visitInConsultation(supabase, visitId);
+  const found = await visitUnderCare(supabase, visitId);
   if ("error" in found) return found;
 
   const { error } = await supabase
     .from("visits")
     .update({ status: "ready_for_payment" })
     .eq("id", visitId)
-    .eq("status", "in_consultation");
+    .in("status", UNDER_CARE_STATUSES);
   if (error) {
     console.error("finishVisit failed", error);
     return { error: `The visit could not be finished. ${TRY_AGAIN}` };

@@ -34,6 +34,7 @@ export const metadata: Metadata = { title: "Dashboard" };
 const STATUS: Record<VisitStatus, { bg: string; color: string; label: string }> = {
   waiting: { bg: "#fef3c7", color: "#92400e", label: "Waiting" },
   in_consultation: { bg: "#dbeafe", color: "#1e40af", label: "With the vet" },
+  hospitalized: { bg: "#ffe4e6", color: "#9f1239", label: "Hospitalized" },
   ready_for_payment: { bg: "#ede9fe", color: "#5b21b6", label: "Ready to pay" },
   closed: { bg: "#d1fae5", color: "#065f46", label: "Done" },
   cancelled: { bg: "#f1f5f9", color: "#475569", label: "Cancelled" },

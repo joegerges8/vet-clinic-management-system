@@ -10,6 +10,8 @@ import { ACTIVE_APPOINTMENT, APPOINTMENT_STATUS_LABEL, beirutParts, calendarHref
 import { formatDate, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
+import { loadHospitalNotes } from "@/lib/hospital";
+import { HospitalNotes } from "@/components/hospital-notes";
 import { createClient } from "@/lib/supabase/server";
 import type { LineReminderInfo } from "@/components/line-reminder";
 import { addDays, fitsSpecies, type ReminderOption } from "@/lib/vet";
@@ -40,23 +42,25 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
     { data: vaccinations },
     { data: prescriptions },
     { data: payments },
+    { data: hospitalNotes },
   ] =
     await Promise.all([
       supabase
         .from("visits")
         .select(
-          "id, status, counter_sale, reason, arrived_at, ready_at, receipt_no, owner_id, pet_id, doctor_id, doctor:doctors(name), pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis, follow_up_days, reception_message)",
+          "id, status, counter_sale, reason, arrived_at, ready_at, hospitalized_at, receipt_no, owner_id, pet_id, doctor_id, doctor:doctors(name), pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis, follow_up_days, reception_message)",
         )
         .eq("id", id)
         .maybeSingle(),
       supabase
         .from("invoice_items")
-        .select("id, description, qty, unit_price, discount, line_total, catalog_item_id, item:catalog_items(parasite_control, species)")
+        .select("id, description, qty, unit_price, discount, line_total, created_at, catalog_item_id, item:catalog_items(parasite_control, species)")
         .eq("visit_id", id)
         .order("created_at"),
       supabase.from("vaccinations").select("vaccine_name, next_due_date, invoice_item_id").eq("visit_id", id).order("created_at"),
       supabase.from("prescriptions").select("medication, dose, frequency, duration").eq("visit_id", id).order("created_at"),
       supabase.from("payments").select("id, amount, method, reference, paid_at").eq("visit_id", id).order("paid_at"),
+      loadHospitalNotes(supabase, id),
     ]);
   if (!visit || !visit.pet || !visit.owner) notFound();
 
@@ -124,11 +128,11 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
   return (
     <div className="max-w-4xl space-y-5">
       <div className="space-y-1">
-        <Link href="/reception" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ChevronLeftIcon className="size-4" /> Waiting board
+        <Link href={visit.status === "hospitalized" ? "/hospitalization" : "/reception"} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ChevronLeftIcon className="size-4" /> {visit.status === "hospitalized" ? "Hospitalization" : "Waiting board"}
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold">{sale ? "Counter sale" : "Checkout"}: {visit.pet.name}</h1>
+          <h1 className="text-2xl font-semibold">{sale ? "Counter sale" : visit.status === "hospitalized" ? "Hospitalization" : "Checkout"}: {visit.pet.name}</h1>
           <Link href={`/customers/${visit.owner_id}`} className="text-muted-foreground hover:underline">
             {ownerName}
           </Link>
@@ -138,6 +142,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
           <span className="text-sm text-muted-foreground">
             {formatDate(visit.arrived_at)} {formatTime(visit.arrived_at)}
             {visit.doctor?.name && ` · Dr ${visit.doctor.name}`}
+            {visit.hospitalized_at && ` · hospitalized since ${formatDate(visit.hospitalized_at)}`}
           </span>
         </div>
       </div>
@@ -176,6 +181,15 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
         </section>
       )}
 
+      {visit.hospitalized_at && (
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold">Daily treatment</h2>
+          <div className="rounded-xl border bg-white p-4">
+            <HospitalNotes visitId={visit.id} notes={hospitalNotes ?? []} today={today} readOnly={!editable} />
+          </div>
+        </section>
+      )}
+
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Bill</h2>
         <div className="rounded-xl border bg-white p-4">
@@ -191,6 +205,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
             // A counter sale offers goods for both animals (the owner of a dog may buy cat food), but grooming only for this pet's.
             patient={sale ? undefined : { species: visit.pet.species, ...weight }}
             allowCustom
+            showDates={!!visit.hospitalized_at}
             quickServices={!sale}
             petSpecies={visit.pet.species}
             counterSale={sale}

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BedDouble,
   CalendarDays,
   ChartColumn,
   ChevronRight,
@@ -51,6 +52,7 @@ const GROUPS: { label: string; items: Entry[] }[] = [
       { href: "/reception", label: "Reception", icon: ClipboardList },
       { href: "/reception/calendar", label: "Calendar", icon: CalendarDays },
       { href: "/vet", label: "Vet", icon: Stethoscope },
+      { href: "/hospitalization", label: "Hospitalization", icon: BedDouble },
       { href: "/customers", label: "Customers", icon: Users },
       { href: MESSAGES_PATH, label: "WhatsApp messages", icon: MessageCircle },
     ],

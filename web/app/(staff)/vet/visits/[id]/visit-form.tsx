@@ -1,11 +1,12 @@
 "use client";
 
-import { CheckIcon, CircleAlertIcon, LoaderIcon, TriangleAlertIcon } from "lucide-react";
+import { BedDoubleIcon, CheckIcon, CircleAlertIcon, LoaderIcon, TriangleAlertIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { BillEditor, type VisitInvoiceItem } from "@/components/bill-editor";
+import { HospitalNotes, type HospitalNote } from "@/components/hospital-notes";
 import type { PricingPatient } from "@/lib/weight-pricing";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,10 +18,10 @@ import type { Doctor } from "@/lib/board";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useCatalog } from "@/lib/use-catalog";
 import { addDays, type CatalogOption, type ConsultationInput } from "@/lib/vet";
-import { EDITABLE_STATUSES, type VisitStatus } from "@/lib/visit";
+import { EDITABLE_STATUSES, UNDER_CARE_STATUSES, type VisitStatus } from "@/lib/visit";
 
 import { CancelVisitDialog } from "../../../customers/cancel-visit-dialog";
-import { finishVisit } from "../../actions";
+import { finishVisit, hospitalizeVisit } from "../../actions";
 import { StartButtons } from "../../start-buttons";
 import { SwitchDoctor } from "./switch-doctor";
 import { PrescriptionsTab, VaccinesTab, type VisitPrescription, type VisitVaccination } from "./record-tabs";
@@ -44,6 +45,8 @@ export function VisitForm({
   doctors,
   busy,
   doctor,
+  hospitalized,
+  hospitalNotes,
 }: {
   visitId: string;
   status: VisitStatus;
@@ -67,6 +70,9 @@ export function VisitForm({
   busy: Record<string, string>;
   /** The doctor treating this patient (none while waiting). */
   doctor: Doctor | null;
+  /** The patient is, or was, hospitalized during this visit. */
+  hospitalized: boolean;
+  hospitalNotes: HospitalNote[];
 }) {
   // Editable during the consultation and after Finish, until reception closes the visit.
   const editable = EDITABLE_STATUSES.includes(status);
@@ -105,8 +111,9 @@ export function VisitForm({
         doctor={doctor}
       />
 
-      <Tabs defaultValue="exam" className="gap-3">
+      <Tabs key={hospitalized ? "stay" : "visit"} defaultValue={hospitalized ? "stay" : "exam"} className="gap-3">
         <TabsList className="h-auto w-full flex-wrap justify-start sm:w-fit">
+          {hospitalized && <TabsTrigger value="stay">Daily treatment{hospitalNotes.length > 0 && ` (${hospitalNotes.length})`}</TabsTrigger>}
           <TabsTrigger value="exam">Exam</TabsTrigger>
           <TabsTrigger value="vaccines">Vaccines{vaccinations.length > 0 && ` (${vaccinations.length})`}</TabsTrigger>
           <TabsTrigger value="prescriptions">Prescriptions{prescriptions.length > 0 && ` (${prescriptions.length})`}</TabsTrigger>
@@ -114,6 +121,12 @@ export function VisitForm({
         </TabsList>
 
         <div className="rounded-xl border bg-white p-4">
+          {hospitalized && (
+            <TabsContent value="stay">
+              <HospitalNotes visitId={visitId} notes={hospitalNotes} today={today} readOnly={!editable} />
+            </TabsContent>
+          )}
+
           <TabsContent value="exam" className="space-y-4">
             <div>
               <span className="text-xs text-muted-foreground">Reason for the visit (from reception)</span>
@@ -206,6 +219,7 @@ export function VisitForm({
               catalog={catalog}
               catalogState={catalogState}
               patient={pricingPatient}
+              showDates={hospitalized}
               emptyText="Nothing billed yet. Vaccines and prescriptions from the price list are added here when you record them."
               note="Reception can also add or remove items before the customer pays."
             />
@@ -240,7 +254,7 @@ function Field({
   );
 }
 
-/** Status of the visit, autosave indicator and the actions: Start or Finish, and Cancel. */
+/** Status of the visit, autosave indicator and the actions: Start, Hospitalize, Finish (Discharge after a stay), and Cancel. */
 function StatusBar({
   visitId,
   status,
@@ -266,23 +280,24 @@ function StatusBar({
 }) {
   const router = useRouter();
   const [pending, startPending] = useTransition();
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<"finish" | "hospitalize" | null>(null);
+  const staying = status === "hospitalized";
 
-  function finish() {
+  function submit(action: "finish" | "hospitalize") {
     startPending(async () => {
       if (!(await flush())) {
         toast.error("The exam could not be saved. Fix the highlighted field or check the connection, then try again.");
-        setConfirming(false);
+        setConfirming(null);
         return;
       }
-      const result = await finishVisit(visitId);
+      const result = await (action === "finish" ? finishVisit(visitId) : hospitalizeVisit(visitId));
       if ("error" in result) {
         toast.error(result.error);
         return;
       }
-      toast.success(`${petName} is ready to pay at reception.`);
-      setConfirming(false);
-      router.push("/vet");
+      toast.success(action === "finish" ? `${petName} is ready to pay at reception.` : `${petName} is hospitalized. The visit stays open.`);
+      setConfirming(null);
+      router.push(action === "finish" ? "/vet" : "/hospitalization");
     });
   }
 
@@ -293,11 +308,12 @@ function StatusBar({
         petName={petName}
         current={doctor}
         doctors={doctors}
-        busy={busy}
-        canSwitch={status === "in_consultation"}
+        busy={staying ? {} : busy} // a hospitalized patient does not keep a doctor busy
+        canSwitch={UNDER_CARE_STATUSES.includes(status)}
       />
       {EDITABLE_STATUSES.includes(status) && <SaveIndicator state={saveState} />}
       {status === "waiting" && <span className="text-sm text-muted-foreground">Waiting. Start the consultation to write the record.</span>}
+      {staying && <span className="text-sm text-muted-foreground">Hospitalized: add treatments and items every day.</span>}
       {status === "ready_for_payment" && (
         <span className="text-sm text-muted-foreground">Finished: waiting for payment. You can still correct the record and the bill.</span>
       )}
@@ -306,21 +322,26 @@ function StatusBar({
       )}
 
       <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-        {(status === "waiting" || status === "in_consultation") && (
+        {(status === "waiting" || UNDER_CARE_STATUSES.includes(status)) && (
           <CancelVisitDialog visitId={visitId} petName={petName} beforeCancel={flush} goTo="/vet" />
         )}
         {status === "waiting" && <StartButtons visitId={visitId} doctors={doctors} busy={busy} then="refresh" />}
         {status === "in_consultation" && (
-          <Button disabled={pending} onClick={() => setConfirming(true)}>
-            <CheckIcon /> Finish
+          <Button variant="outline" disabled={pending} onClick={() => setConfirming("hospitalize")}>
+            <BedDoubleIcon /> Hospitalize
+          </Button>
+        )}
+        {UNDER_CARE_STATUSES.includes(status) && (
+          <Button disabled={pending} onClick={() => setConfirming("finish")}>
+            <CheckIcon /> {staying ? "Discharge" : "Finish"}
           </Button>
         )}
       </div>
 
-      <Dialog open={confirming} onOpenChange={(open) => !pending && setConfirming(open)}>
+      <Dialog open={confirming === "finish"} onOpenChange={(open) => !pending && !open && setConfirming(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Finish {petName}&apos;s visit?</DialogTitle>
+            <DialogTitle>{staying ? `Discharge ${petName}?` : `Finish ${petName}'s visit?`}</DialogTitle>
             <DialogDescription>
               {petName} moves to &quot;Ready to pay&quot; at reception, with {formatMoney(total)} on the bill.
             </DialogDescription>
@@ -335,11 +356,31 @@ function StatusBar({
             </ul>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirming(false)} disabled={pending}>
+            <Button variant="outline" onClick={() => setConfirming(null)} disabled={pending}>
               Keep working
             </Button>
-            <Button onClick={finish} disabled={pending}>
-              {pending ? "Finishing…" : warnings.length > 0 ? "Finish anyway" : "Finish"}
+            <Button onClick={() => submit("finish")} disabled={pending}>
+              {pending ? "Saving…" : `${staying ? "Discharge" : "Finish"}${warnings.length > 0 ? " anyway" : ""}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirming === "hospitalize"} onOpenChange={(open) => !pending && !open && setConfirming(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Hospitalize {petName}?</DialogTitle>
+            <DialogDescription>
+              {petName} stays at the clinic and the visit stays open. You and reception can add treatments and items every
+              day from the Hospitalization page. {doctor ? `Dr ${doctor.name}` : "The doctor"} is free to take other patients.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirming(null)} disabled={pending}>
+              Go back
+            </Button>
+            <Button onClick={() => submit("hospitalize")} disabled={pending}>
+              <BedDoubleIcon /> {pending ? "Saving…" : "Hospitalize"}
             </Button>
           </DialogFooter>
         </DialogContent>

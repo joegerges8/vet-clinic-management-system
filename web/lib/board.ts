@@ -13,6 +13,10 @@ export type BoardVisit = {
   arrivedAt: string;
   startedAt: string | null;
   readyAt: string | null;
+  /** When the hospital stay began. */
+  hospitalizedAt: string | null;
+  /** The latest daily note of the hospital stay. */
+  lastNote: { day: string; note: string } | null;
   petId: string;
   ownerId: string;
   ownerName: string;
@@ -29,17 +33,20 @@ export type BoardVisit = {
 };
 
 /**
- * All visits still in progress (waiting, with the vet, ready to pay), oldest first.
+ * All visits still in progress (waiting, with the vet, hospitalized, ready to pay), oldest first.
  * Works with the server or the browser Supabase client; the database's role rules apply.
  */
 export async function loadBoard(supabase: SupabaseClient<Database>): Promise<BoardVisit[]> {
   const { data, error } = await supabase
     .from("visits")
     .select(
-      "id, status, counter_sale, reason, arrived_at, consultation_started_at, ready_at, pet_id, owner_id, doctor_id, pet:pets(name, species, allergies, birth_date), owner:owners(first_name, last_name, phone), doctor:doctors(name), invoice_items(line_total), payments(amount)",
+      "id, status, counter_sale, reason, arrived_at, consultation_started_at, ready_at, hospitalized_at, pet_id, owner_id, doctor_id, pet:pets(name, species, allergies, birth_date), owner:owners(first_name, last_name, phone), doctor:doctors(name), invoice_items(line_total), payments(amount), hospital_notes(day, note)",
     )
     .in("status", OPEN_STATUSES)
-    .order("arrived_at");
+    .order("arrived_at")
+    .order("day", { referencedTable: "hospital_notes", ascending: false })
+    .order("created_at", { referencedTable: "hospital_notes", ascending: false })
+    .limit(1, { referencedTable: "hospital_notes" });
   if (error) throw error;
 
   return (data ?? []).map((v) => ({
@@ -50,6 +57,8 @@ export async function loadBoard(supabase: SupabaseClient<Database>): Promise<Boa
     arrivedAt: v.arrived_at,
     startedAt: v.consultation_started_at,
     readyAt: v.ready_at,
+    hospitalizedAt: v.hospitalized_at,
+    lastNote: v.hospital_notes[0] ?? null,
     petId: v.pet_id,
     ownerId: v.owner_id,
     ownerName: v.owner ? `${v.owner.first_name} ${v.owner.last_name}` : "",

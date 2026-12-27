@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { useBillSaving } from "@/lib/bill-saving";
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, printHref, type PaymentMethod } from "@/lib/billing";
 import { formatDate, formatMoney, formatTime } from "@/lib/format";
-import type { VisitStatus } from "@/lib/visit";
+import { CLOSABLE_STATUSES, type VisitStatus } from "@/lib/visit";
 
 export type PanelPayment = {
   id: string;
@@ -24,7 +24,7 @@ export type PanelPayment = {
 
 /**
  * Checkout: totals, payments taken, a form to take a payment, printing and closing the visit.
- * Payments are allowed while the visit is ready to pay, and after it is closed for a remaining balance.
+ * Payments are allowed while the visit is ready to pay or the patient is hospitalized (nothing closes by itself then), and after it is closed for a remaining balance.
  */
 export function PaymentPanel({
   visitId,
@@ -51,8 +51,9 @@ export function PaymentPanel({
   // Lines still being saved: the total below is not final yet.
   const billSaving = useBillSaving();
 
-  const canPay = (status === "ready_for_payment" || status === "closed") && balance > 0;
-  const canClose = status === "ready_for_payment";
+  const canPay = (CLOSABLE_STATUSES.includes(status) || status === "closed") && balance > 0;
+  const canClose = CLOSABLE_STATUSES.includes(status);
+  const staying = status === "hospitalized";
 
   /**
    * Closes the visit; with `print`, opens the receipt in a new tab once the receipt number exists.
@@ -73,9 +74,9 @@ export function PaymentPanel({
     });
   }
 
-  /** Close, asking first when money is still owed or was overpaid. */
+  /** Close, asking first when money is still owed or was overpaid, or when the patient is still hospitalized. */
   function askClose(print: boolean) {
-    if (balance !== 0) setConfirmOpen(true);
+    if (balance !== 0 || staying) setConfirmOpen(true);
     else close(print);
   }
 
@@ -130,6 +131,12 @@ export function PaymentPanel({
         <p className="text-sm text-muted-foreground">The vet is still with the patient. Payment opens once the vet finishes.</p>
       )}
 
+      {staying && (
+        <p className="text-sm text-muted-foreground">
+          The patient is hospitalized. You can take payments during the stay; close the visit when the patient goes home.
+        </p>
+      )}
+
       {canPay ? (
         <PaymentForm
           key={balance}
@@ -163,9 +170,18 @@ export function PaymentPanel({
       <Dialog open={confirmOpen} onOpenChange={(next) => !pending && setConfirmOpen(next)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{balance > 0 ? `${formatMoney(balance)} is still unpaid` : `Overpaid by ${formatMoney(-balance)}`}</DialogTitle>
-            <DialogDescription>
+            <DialogTitle>
               {balance > 0
+                ? `${formatMoney(balance)} is still unpaid`
+                : balance < 0
+                  ? `Overpaid by ${formatMoney(-balance)}`
+                  : "Is the patient going home?"}
+            </DialogTitle>
+            <DialogDescription>
+              {staying && "This ends the hospitalization. "}
+              {balance === 0
+                ? "The bill is paid. Once the visit is closed, nothing more can be added to it."
+                : balance > 0
                 ? "Close anyway? The bill is locked, and the customer can pay the rest later from this page. The visit shows under unpaid balances in the daily report."
                 : "Close anyway? Give the difference back to the customer, and ask the administrator to correct the payment."}
             </DialogDescription>
@@ -202,7 +218,8 @@ function Amount({ label, value, className = "" }: { label: string; value: number
 /**
  * Amount (balance filled in), method and an optional reference (card slip, Whish reference).
  * "Take payment and print receipt" records the payment; when it pays the bill off it also closes the
- * visit and prints the receipt. A part payment is only recorded, so cash and card can be taken in turn.
+ * visit and prints the receipt. While the patient is hospitalized it only records the payment, unless
+ * "Pay, close and print" is chosen. A part payment is only recorded, so cash and card can be taken in turn.
  */
 function PaymentForm({
   visitId,
@@ -227,13 +244,20 @@ function PaymentForm({
   const [reference, setReference] = useState("");
   const [error, setError] = useState("");
 
+  const staying = status === "hospitalized";
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    pay(false);
+  }
+
+  /** `goingHome`: also end the hospital stay, when this pays the bill off. */
+  function pay(goingHome: boolean) {
     setError("");
     const value = Number(amount.replace(",", "."));
     // Pays the rest of the bill: close the visit (if still open) and print the receipt.
     const paysOff = value > 0 && Math.round(value * 100) >= Math.round(balance * 100);
-    const willClose = paysOff && status === "ready_for_payment";
+    const willClose = paysOff && (status === "ready_for_payment" || (staying && goingHome));
     const willPrint = willClose || status === "closed";
     // Opened during the click (browsers block pop-ups opened later), pointed at the receipt after.
     const tab = willPrint ? window.open("", "_blank") : null;
@@ -318,18 +342,24 @@ function PaymentForm({
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        Part payments are fine: take cash and card separately. The receipt prints once the bill is paid.
+        Part payments are fine: take cash and card separately.{" "}
+        {staying ? "The visit stays open until you close it." : "The receipt prints once the bill is paid."}
       </p>
       <div className="flex flex-wrap items-center gap-2 border-t pt-3">
         {prints}
-        <div className="ml-auto flex gap-2">
-          {status === "ready_for_payment" && (
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          {CLOSABLE_STATUSES.includes(status) && (
             <Button type="button" variant="outline" disabled={busy} onClick={() => onClose(false)}>
               <LockIcon /> Close
             </Button>
           )}
+          {staying && (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => pay(true)}>
+              <PrinterIcon /> Pay, close and print
+            </Button>
+          )}
           <Button type="submit" disabled={busy}>
-            <PrinterIcon /> {pending ? "Saving…" : closing ? "Closing…" : billSaving ? "Updating the total…" : "Take payment and print receipt"}
+            {!staying && <PrinterIcon />} {pending ? "Saving…" : closing ? "Closing…" : billSaving ? "Updating the total…" : staying ? "Take payment" : "Take payment and print receipt"}
           </Button>
         </div>
       </div>

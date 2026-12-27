@@ -130,6 +130,7 @@ export async function cancelVisit(input: z.infer<typeof cancelVisitSchema>): Pro
   if (!data) return { error: "This visit is already finished or cancelled." };
 
   revalidatePath(`/customers/${data.owner_id}`);
+  revalidatePath("/hospitalization");
   revalidatePath("/reception");
   revalidatePath("/vet");
   return { id: data.id };

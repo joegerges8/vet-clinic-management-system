@@ -16,6 +16,7 @@ import {
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
+import { CLOSABLE_STATUSES } from "@/lib/visit";
 import { addDays, addMonthsDays, FIRST_REMINDER_DAYS, fitsSpecies, invoiceItemSchema, type InvoiceItemInput } from "@/lib/vet";
 
 export type BillResult = { ok: true } | { error: string };
@@ -28,6 +29,7 @@ function refresh(visitId: string, ownerId: string) {
   revalidatePath(`/vet/visits/${visitId}`);
   revalidatePath(`/reception/visits/${visitId}/checkout`);
   revalidatePath("/reception");
+  revalidatePath("/hospitalization");
   revalidatePath(`/customers/${ownerId}`);
   revalidatePath(`/print/visits/${visitId}`);
   revalidatePath("/admin/reports", "layout");
@@ -257,7 +259,7 @@ export async function takePayment(visitId: string, input: PaymentInput): Promise
 }
 
 /**
- * Closes a visit that is ready to pay (reception). The bill and the record are locked from then on,
+ * Closes a visit that is ready to pay, or a hospital stay when the patient goes home (reception). The bill and the record are locked from then on,
  * and the visit gets its receipt number (2027-0001...). The page warns first when the balance is not zero;
  * a customer who owes money can still pay it later on the same visit.
  */
@@ -270,7 +272,7 @@ export async function closeVisit(visitId: string): Promise<CloseResult> {
     .from("visits")
     .update({ status: "closed" })
     .eq("id", visitId)
-    .eq("status", "ready_for_payment")
+    .in("status", CLOSABLE_STATUSES)
     .select("receipt_no, owner_id")
     .maybeSingle();
   if (error) {

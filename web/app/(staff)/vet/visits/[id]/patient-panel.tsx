@@ -186,6 +186,8 @@ export type HistoryVisit = {
     route: string | null;
     instructions: string | null;
   }[];
+  /** Daily notes, when the patient was hospitalized. */
+  hospital_notes: { day: string; note: string }[];
   /** What was bought, for a bill opened at the counter without a visit; null for a visit. */
   bought: { description: string; qty: number }[] | null;
 };
@@ -245,7 +247,7 @@ export function VisitRecord({
   visit: v,
   className = "",
 }: {
-  visit: Pick<HistoryVisit, "consultation" | "vaccinations" | "prescriptions">;
+  visit: Pick<HistoryVisit, "consultation" | "vaccinations" | "prescriptions" | "hospital_notes">;
   className?: string;
 }) {
   const c = v.consultation;
@@ -258,6 +260,15 @@ export function VisitRecord({
       )}
       <Entry label="Diagnosis" value={c?.diagnosis} />
       <Entry label="Treatment" value={c?.treatment_done} />
+      {v.hospital_notes.length > 0 && (
+        <Entry
+          label="Hospitalization"
+          value={[...v.hospital_notes]
+            .sort((a, b) => a.day.localeCompare(b.day))
+            .map((n) => `${formatDate(n.day)}: ${n.note}`)
+            .join("\n")}
+        />
+      )}
       {v.vaccinations.length > 0 && (
         <Entry
           label="Vaccines"
@@ -282,7 +293,7 @@ export function VisitRecord({
       )}
       <Entry label="Notes" value={c?.notes} />
       {c?.follow_up_days && <Entry label="Follow-up" value={`In ${c.follow_up_days} days`} />}
-      {!c && v.vaccinations.length === 0 && v.prescriptions.length === 0 && (
+      {!c && v.hospital_notes.length === 0 && v.vaccinations.length === 0 && v.prescriptions.length === 0 && (
         <p className="text-muted-foreground">No medical record for this visit.</p>
       )}
     </div>

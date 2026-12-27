@@ -206,6 +206,8 @@ export type VisitInvoiceItem = {
   unit_price: number;
   discount: number;
   line_total: number | null;
+  /** When it was added (shown with `showDates`). */
+  created_at?: string;
   /** Shown already, but not saved yet. */
   saving?: boolean;
 };
@@ -242,6 +244,7 @@ export function BillEditor({
   counterSale = false,
   petSpecies,
   reminders,
+  showDates = false,
 }: {
   visitId: string;
   readOnly: boolean;
@@ -264,6 +267,8 @@ export function BillEditor({
   petSpecies?: string;
   /** Counter sale: the lines that can have a reminder (deworming, ticks and fleas), by line id. */
   reminders?: { today: string; lines: Record<string, LineReminderInfo> };
+  /** Hospital stay: show the day each line was added. */
+  showDates?: boolean;
 }) {
   const { pending, run } = useBillAction();
   // The saved lines plus the changes still being saved, so a scanned item appears at once.
@@ -463,6 +468,7 @@ export function BillEditor({
                 <tr key={i.id} className={i.saving ? "text-muted-foreground" : undefined}>
                   <td className="py-1.5 pr-2">
                     {i.description}
+                    {showDates && i.created_at && <span className="block text-xs text-muted-foreground">{formatDate(i.created_at)}</span>}
                     {reminders?.lines[i.id] && (
                       <LineReminder
                         {...reminders.lines[i.id]}
