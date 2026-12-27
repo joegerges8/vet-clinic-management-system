@@ -44,7 +44,7 @@ export function StaffNav({ role, initial }: { role: "reception" | "vet"; initial
   const countLabel = role === "vet" ? "waiting" : "in the clinic";
 
   return (
-    <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4">
+    <nav aria-label="Main" className="flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 rail:[scrollbar-width:none]">
       <ul className="space-y-1">
         {items.map(({ href, label, icon: Icon }, i) => {
           const active = href === current;
@@ -55,14 +55,14 @@ export function StaffNav({ role, initial }: { role: "reception" | "vet"; initial
                 onClick={() => setClicked({ href, from: pathname })}
                 aria-current={active ? "page" : undefined}
                 className={
-                  "flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150 " +
+                  "relative flex min-h-10 items-center gap-3 overflow-hidden rounded-lg px-3 text-sm transition-colors duration-150 " +
                   (active ? "bg-primary font-semibold text-white" : "text-[#b9c7d4] hover:bg-white/5 hover:text-white")
                 }
               >
-                <Icon size={17} />
-                <span>{label}</span>
+                <Icon size={17} className="shrink-0" />
+                <span className="whitespace-nowrap transition-opacity duration-150 rail:opacity-0">{label}</span>
                 {i === 0 && count > 0 && (
-                  <span className="ml-auto rounded-full bg-white/15 px-2 py-0.5 text-xs text-white tabular-nums" title={`${count} ${countLabel}`}>
+                  <span className="ml-auto rounded-full bg-white/15 px-2 py-0.5 text-xs text-white tabular-nums rail:absolute rail:top-0.5 rail:right-0.5 rail:bg-white rail:px-1 rail:py-0 rail:text-[0.625rem] rail:font-semibold rail:text-sidebar" title={`${count} ${countLabel}`}>
                     {count}
                     <span className="sr-only"> {countLabel}</span>
                   </span>

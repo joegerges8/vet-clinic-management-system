@@ -171,3 +171,31 @@
 html:has(.admin-theme) {
   font-size: 112.5%;
 }
+
+/*
+ * The staff sidebar on wide screens. With a mouse it is a narrow strip of icons that opens over the page
+ * on hover (or when reached with the keyboard); a touch screen has no hover, so there it stays open.
+ * `.sidebar-space` keeps the room it takes beside the page. `rail:` styles apply while it is narrow.
+ */
+@custom-variant rail {
+  @media (width >= 64rem) and (hover: hover) {
+    .staff-sidebar:not(:hover):not(:has(:focus-visible)) & {
+      @slot;
+    }
+  }
+}
+@media (width >= 64rem) {
+  .sidebar-space,
+  .staff-sidebar {
+    width: 15rem;
+  }
+}
+@media (width >= 64rem) and (hover: hover) {
+  .sidebar-space,
+  .staff-sidebar:not(:hover):not(:has(:focus-visible)) {
+    width: 4rem;
+  }
+  .staff-sidebar:is(:hover, :has(:focus-visible)) {
+    box-shadow: 0 0 24px rgb(0 0 0 / 0.25);
+  }
+}

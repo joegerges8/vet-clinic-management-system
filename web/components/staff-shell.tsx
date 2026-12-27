@@ -5,7 +5,7 @@ import { loadBoard, loadDoctors } from "@/lib/board";
 import { createClient } from "@/lib/supabase/server";
 
 import { AdminChrome } from "./admin-nav";
-import { AdminFrame, FRAME_CLASS, SidebarBrand, SidebarUser } from "./admin-shell";
+import { AdminFrame, APP_NAME, FRAME_CLASS, SidebarBrand, SidebarUser } from "./admin-shell";
 import { CurrentDoctor } from "./current-doctor";
 import { StaffNav } from "./staff-nav";
 
@@ -20,13 +20,11 @@ export async function StaffShell({ allowed, children }: { allowed: Role[]; child
   if (staff.role === "admin") return <AdminFrame staff={staff}>{children}</AdminFrame>;
 
   const supabase = await createClient();
-  const [{ data: clinic }, visits, doctors] = await Promise.all([
-    supabase.from("clinic_settings").select("name").maybeSingle(),
+  const [visits, doctors] = await Promise.all([
     // Only the menu's count needs it: a failure here must not take the whole page down.
     loadBoard(supabase).catch(() => []),
     staff.role === "vet" ? loadDoctors(supabase) : [],
   ]);
-  const clinicName = clinic?.name || "Vet Clinic";
   // The vets share one login: show the clinic's doctors instead of the account's name.
   const doctorNames = doctors.map((d) => `Dr\u00a0${d.name}`).join(" · ") || staff.fullName;
 
@@ -36,7 +34,7 @@ export async function StaffShell({ allowed, children }: { allowed: Role[]; child
         barOnlyOnSmall
         sidebar={
           <>
-            <SidebarBrand clinicName={clinicName} />
+            <SidebarBrand />
             <StaffNav role={staff.role} initial={visits} />
             <SidebarUser
               name={staff.role === "vet" ? <CurrentDoctor everyone={doctorNames} /> : staff.fullName}
@@ -44,7 +42,7 @@ export async function StaffShell({ allowed, children }: { allowed: Role[]; child
             />
           </>
         }
-        bar={<span className="truncate text-sm font-semibold">{clinicName}</span>}
+        bar={<span className="truncate text-sm font-semibold">{APP_NAME}</span>}
       >
         <div className="max-w-screen-2xl">{children}</div>
       </AdminChrome>
@@ -56,7 +54,7 @@ export async function StaffShell({ allowed, children }: { allowed: Role[]; child
 export function ShellFallback() {
   return (
     <div className={FRAME_CLASS}>
-      <div className="hidden w-60 shrink-0 bg-sidebar lg:block" />
+      <div className="sidebar-space hidden shrink-0 bg-sidebar lg:block" />
       <main className="p-6 text-muted-foreground">Loading…</main>
     </div>
   );

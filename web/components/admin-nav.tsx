@@ -95,17 +95,17 @@ export function AdminNav({ badges }: { badges: Record<string, number> }) {
           onClick={() => setClicked({ href, from: pathname })}
           aria-current={active ? "page" : undefined}
           className={
-            "flex w-full items-center gap-3 rounded-md py-2 text-[0.8125rem] transition-colors duration-150 " +
-            (sub ? "pr-3 pl-10 " : "px-3 ") +
+            "relative flex w-full items-center gap-3 overflow-hidden rounded-md py-2 text-[0.8125rem] transition-colors duration-150 " +
+            (sub ? "pr-3 pl-10 rail:opacity-0 " : "px-3 ") +
             (active ? "bg-sidebar-accent font-medium text-white" : "text-[rgba(226,234,242,0.65)] hover:bg-white/5 hover:text-white")
           }
         >
-          {!sub && <Icon size={15} className={active ? "text-primary" : "text-[rgba(226,234,242,0.5)]"} />}
-          <span>{label}</span>
+          {!sub && <Icon size={15} className={`shrink-0 ${active ? "text-primary" : "text-[rgba(226,234,242,0.5)]"}`} />}
+          <span className="whitespace-nowrap transition-opacity duration-150 rail:opacity-0">{label}</span>
           {badge ? (
-            <span className="ml-auto rounded-full bg-primary px-1.5 py-0.5 text-[0.625rem] leading-none text-white">{badge}</span>
+            <span className="ml-auto rounded-full bg-primary px-1.5 py-0.5 text-[0.625rem] leading-none text-white rail:absolute rail:top-0 rail:right-0 rail:px-1">{badge}</span>
           ) : (
-            active && <ChevronRight size={12} className="ml-auto text-[rgba(226,234,242,0.4)]" />
+            active && <ChevronRight size={12} className="ml-auto text-[rgba(226,234,242,0.4)] rail:opacity-0" />
           )}
         </Link>
       </li>
@@ -113,10 +113,10 @@ export function AdminNav({ badges }: { badges: Record<string, number> }) {
   };
 
   return (
-    <nav className="flex-1 overflow-y-auto px-3 py-4">
+    <nav className="flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 rail:[scrollbar-width:none]">
       {GROUPS.map((group) => (
         <div key={group.label} className="mb-5">
-          <p className="mb-1.5 px-3 text-[0.625rem] font-semibold tracking-[0.08em] text-[rgba(226,234,242,0.35)] uppercase">
+          <p className="mb-1.5 px-3 text-[0.625rem] font-semibold tracking-[0.08em] whitespace-nowrap text-[rgba(226,234,242,0.35)] uppercase transition-opacity duration-150 rail:opacity-0">
             {group.label}
           </p>
           <ul className="space-y-0.5">
@@ -132,15 +132,15 @@ export function AdminNav({ badges }: { badges: Record<string, number> }) {
                     onClick={() => setOpened((o) => ({ ...o, [entry.prefix]: !open }))}
                     aria-expanded={open}
                     className={
-                      "flex w-full items-center gap-3 rounded-md px-3 py-2 text-[0.8125rem] transition-colors duration-150 hover:bg-white/5 hover:text-white " +
+                      "flex w-full items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-[0.8125rem] transition-colors duration-150 hover:bg-white/5 hover:text-white " +
                       (inside ? "font-medium text-white" : "text-[rgba(226,234,242,0.65)]")
                     }
                   >
-                    <Icon size={15} className={inside ? "text-primary" : "text-[rgba(226,234,242,0.5)]"} />
-                    <span>{entry.label}</span>
+                    <Icon size={15} className={`shrink-0 ${inside ? "text-primary" : "text-[rgba(226,234,242,0.5)]"}`} />
+                    <span className="whitespace-nowrap transition-opacity duration-150 rail:opacity-0">{entry.label}</span>
                     <ChevronRight
                       size={12}
-                      className={"ml-auto text-[rgba(226,234,242,0.4)] transition-transform " + (open ? "rotate-90" : "")}
+                      className={"ml-auto text-[rgba(226,234,242,0.4)] transition-transform rail:opacity-0 " + (open ? "rotate-90" : "")}
                     />
                   </button>
                   {open && <ul className="mt-0.5 space-y-0.5">{entry.items.map((i) => link(i, true))}</ul>}
@@ -167,7 +167,8 @@ export function AdminCrumb({ clinic }: { clinic: string }) {
 }
 
 /**
- * The sidebar and its menu button. On wide screens the sidebar is always shown; on phones and
+ * The sidebar and its menu button. On wide screens the sidebar is a strip of icons that
+ * opens over the page on hover (globals.css, .staff-sidebar); on phones and
  * small tablets it slides in over the page when the button is pressed, and closes on a link,
  * a tap outside it, or Escape. `sidebar` is the sidebar's content, `bar` the rest of the top bar.
  * `barOnlyOnSmall` hides the top bar on wide screens (reception and vets: only the menu button needs it).
@@ -202,11 +203,12 @@ export function AdminChrome({
   return (
     <>
       {open && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setOpen(false)} aria-hidden />}
+      <div className="sidebar-space hidden shrink-0 lg:block" aria-hidden />
       <aside
         id="admin-sidebar"
         className={
-          "fixed inset-y-0 left-0 z-50 flex h-full w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-transform duration-200 " +
-          "lg:static lg:w-60 lg:translate-x-0 " +
+          "staff-sidebar fixed inset-y-0 left-0 z-50 flex h-full flex-col overflow-hidden bg-sidebar text-sidebar-foreground transition-[translate,width] duration-200 " +
+          "max-lg:w-64 lg:translate-x-0 " +
           (open ? "translate-x-0 shadow-xl" : "-translate-x-full")
         }
       >

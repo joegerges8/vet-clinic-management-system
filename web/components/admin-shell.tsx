@@ -21,15 +21,18 @@ function initials(name: string): string {
 /** The outer box of every staff page: sidebar and page side by side, in the clinic's colours (globals.css). */
 export const FRAME_CLASS = `${inter.variable} admin-theme flex h-dvh w-full overflow-hidden`;
 
-/** Clinic name with the paw, at the top of the sidebar. */
-export function SidebarBrand({ clinicName }: { clinicName: string }) {
+/** The short name shown in the app. Receipts and prescriptions print the full name from the settings. */
+export const APP_NAME = "Medivet";
+
+/** The name with the paw, at the top of the sidebar. */
+export function SidebarBrand() {
   return (
-    <div className="flex items-center gap-2.5 border-b border-sidebar-border py-5 pr-12 pl-5 lg:pr-5">
+    <div className="flex items-center gap-2.5 border-b border-sidebar-border py-5 pr-12 pl-5 lg:pr-4 lg:pl-4">
       <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary">
         <PawPrint size={16} className="text-white" />
       </div>
-      <div className="min-w-0">
-        <p className="truncate text-[0.8125rem] leading-tight font-bold tracking-[-0.01em] text-white">{clinicName}</p>
+      <div className="whitespace-nowrap transition-opacity duration-150 rail:opacity-0">
+        <p className="text-[0.8125rem] leading-tight font-bold tracking-[-0.01em] text-white">{APP_NAME}</p>
         <p className="text-[0.625rem] tracking-[0.04em] text-[rgba(226,234,242,0.5)]">CLINIC SYSTEM</p>
       </div>
     </div>
@@ -39,14 +42,14 @@ export function SidebarBrand({ clinicName }: { clinicName: string }) {
 /** Who is logged in, with Sign out, at the bottom of the sidebar. `badge` is the initials in the round badge. */
 export function SidebarUser({ name, role, badge }: { name: ReactNode; role: string; badge?: string }) {
   return (
-    <div className="border-t border-sidebar-border px-3 py-3">
+    <div className="overflow-hidden border-t border-sidebar-border px-3 py-3">
       <div className="flex items-center gap-2.5 rounded-md px-3 py-2">
         {badge && (
           <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[0.6875rem] font-semibold text-white">
             {badge}
           </div>
         )}
-        <div className="min-w-0 text-left">
+        <div className={`min-w-0 text-left transition-opacity duration-150 lg:shrink-0 rail:opacity-0 ${badge ? "lg:w-28" : "lg:w-36"}`}>
           <p className={`text-xs font-medium text-sidebar-foreground ${badge ? "truncate" : ""}`}>{name}</p>
           <p className="truncate text-[0.625rem] text-[rgba(226,234,242,0.6)]">{role}</p>
         </div>
@@ -70,8 +73,7 @@ export function SidebarUser({ name, role, badge }: { name: ReactNode; role: stri
  */
 export async function AdminFrame({ staff, children }: { staff: Staff & { role: Role }; children: ReactNode }) {
   const supabase = await createClient();
-  const [{ data: clinic }, { count: inClinic }, { count: unread }] = await Promise.all([
-    supabase.from("clinic_settings").select("name").maybeSingle(),
+  const [{ count: inClinic }, { count: unread }] = await Promise.all([
     supabase.from("visits").select("id", { count: "exact", head: true }).in("status", OPEN_STATUSES),
     supabase
       .from("whatsapp_messages_in")
@@ -79,14 +81,13 @@ export async function AdminFrame({ staff, children }: { staff: Staff & { role: R
       .is("seen_at", null)
       .neq("kind", "reaction"),
   ]);
-  const clinicName = clinic?.name || "Vet Clinic";
 
   return (
     <div className={FRAME_CLASS}>
       <AdminChrome
         sidebar={
           <>
-            <SidebarBrand clinicName={clinicName} />
+            <SidebarBrand />
 
             <AdminNav badges={{ "/reception": inClinic ?? 0, "/admin/messages": unread ?? 0 }} />
 
@@ -95,7 +96,7 @@ export async function AdminFrame({ staff, children }: { staff: Staff & { role: R
         }
         bar={
           <>
-            <AdminCrumb clinic={clinicName} />
+            <AdminCrumb clinic={APP_NAME} />
             <div className="ml-auto flex shrink-0 items-center gap-3">
               <span className="flex items-center gap-1.5 rounded-full bg-[#d1fae5] px-2.5 py-1 text-[0.6875rem] font-medium whitespace-nowrap text-[#065f46]">
                 <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
