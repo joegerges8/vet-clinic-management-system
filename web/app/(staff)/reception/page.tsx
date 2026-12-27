@@ -9,11 +9,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { APPOINTMENT_SELECT, toCalendarAppointment } from "@/lib/appointments";
 import { loadBoard, loadDoctors, startOfDayInBeirut } from "@/lib/board";
 import { todayInBeirut } from "@/lib/pet";
+import { isRecall, loadDueToday } from "@/lib/reminders";
 import { createClient } from "@/lib/supabase/server";
 import { addDays } from "@/lib/vet";
 
 import { OwnerSearch } from "../customers/owner-search";
 import { TodayAppointments } from "./today-appointments";
+import { TodayReminders } from "./today-reminders";
 import { WaitingBoard } from "./waiting-board";
 
 export const metadata: Metadata = { title: "Reception" };
@@ -37,28 +39,37 @@ export default function ReceptionHome() {
       </Suspense>
 
       <Suspense fallback={<div className="h-24 animate-pulse rounded-xl bg-white" />}>
-        <Appointments />
+        <Today />
       </Suspense>
     </div>
   );
 }
 
-/** Today's appointments (cancelled ones left out), with Check in. */
-async function Appointments() {
+/** Vaccines and deworming due today, then today's booked appointments if there are any (cancelled ones left out). */
+async function Today() {
   const supabase = await createClient();
   await io(); // the date is read below: keep it out of the prerender
   const today = todayInBeirut();
+  const dayStart = startOfDayInBeirut(today);
   const [doctors, { data }] = await Promise.all([
     loadDoctors(supabase),
     supabase
       .from("appointments")
       .select(APPOINTMENT_SELECT)
-      .gte("scheduled_at", startOfDayInBeirut(today))
+      .gte("scheduled_at", dayStart)
       .lt("scheduled_at", startOfDayInBeirut(addDays(today, 1)))
       .neq("status", "cancelled")
       .order("scheduled_at"),
   ]);
-  return <TodayAppointments appointments={(data ?? []).map(toCalendarAppointment)} doctors={doctors} today={today} />;
+  const all = (data ?? []).map(toCalendarAppointment);
+  const booked = all.filter((a) => !isRecall(a));
+  const reminders = await loadDueToday(supabase, today, dayStart, all.filter(isRecall));
+  return (
+    <div className="space-y-6">
+      <TodayReminders reminders={reminders} doctors={doctors} today={today} />
+      {booked.length > 0 && <TodayAppointments appointments={booked} doctors={doctors} today={today} />}
+    </div>
+  );
 }
 
 /** Loads the open visits on the server, then hands them to the live board. */
