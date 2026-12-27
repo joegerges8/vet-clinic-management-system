@@ -321,7 +321,6 @@ function GiveForm({
       {options.length > 0 && (
         <ReminderChoice
           options={options}
-          itemName={chosen?.name ?? ""}
           value={scheduleId}
           onChange={(id) => suggest(vaccineId, dateGiven, id)}
         />
@@ -404,12 +403,10 @@ function GiveForm({
 /** "Remind the client after": one button per choice in the clinic's schedule. */
 function ReminderChoice({
   options,
-  itemName,
   value,
   onChange,
 }: {
   options: ReminderOption[];
-  itemName: string;
   value: string;
   onChange: (id: string) => void;
 }) {
@@ -445,7 +442,9 @@ function ReminderChoice({
                   : "bg-white hover:bg-zinc-100")
               }
             >
-              {reminderPeriod(o)} · {o.nextName ?? itemName}
+              {/* The name only when another vaccine comes next (PCH, then PCHR). */}
+              {reminderPeriod(o)}
+              {o.nextName && ` · ${o.nextName}`}
             </button>
           );
         })}
