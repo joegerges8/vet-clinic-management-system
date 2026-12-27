@@ -228,16 +228,33 @@ export function fitsSpecies(item: { species?: string | null }, petSpecies: strin
   return !item.species || !petSpecies || item.species === petSpecies.toLowerCase();
 }
 
+/** Grooming services sold without a visit: by the service of their weight bands (Shower, Cut) or by name (nails). */
+const COUNTER_SERVICES = ["shower", "cut", "nails"];
+
 /**
  * Whether an item may be sold on a counter bill, without a visit: products, anything in the price list's
- * "Deworming, ticks & fleas" tab, and showers (the weight bands of the service "Shower").
+ * "Deworming, ticks & fleas" tab, and grooming (COUNTER_SERVICES).
  * Vaccines, other services and other medications need a visit.
  */
-export function soldAtCounter(item: { type: CatalogOption["type"]; parasiteControl?: boolean; priceGroup?: string | null }): boolean {
-  return item.type === "product" || !!item.parasiteControl || item.priceGroup?.trim().toLowerCase() === "shower";
+function soldAtCounter(item: Pick<CatalogOption, "name" | "type" | "parasiteControl" | "priceGroup">): boolean {
+  if (item.type === "product" || item.parasiteControl) return true;
+  return item.type === "service" && COUNTER_SERVICES.includes((item.priceGroup || item.name).trim().toLowerCase());
 }
 
-export const COUNTER_ITEMS_ONLY = "Only products, showers, and deworming, tick and flea items can be sold without a visit.";
+export const COUNTER_ITEMS_ONLY = "Only products, shower, cut, nails, and deworming, tick and flea items can be sold without a visit.";
+
+/**
+ * Why an item cannot go on a counter bill for this pet, or null when it can. Grooming must be for the pet's
+ * animal ("Cut - cat" only for a cat); goods may be for the other one, as the owner of a dog may buy cat food.
+ */
+export function counterRefusal(
+  item: Pick<CatalogOption, "name" | "type" | "parasiteControl" | "priceGroup" | "species">,
+  petSpecies: string | null | undefined,
+): string | null {
+  if (!soldAtCounter(item)) return COUNTER_ITEMS_ONLY;
+  if (item.type === "service" && !fitsSpecies(item, petSpecies)) return `This is only for ${item.species}s.`;
+  return null;
+}
 
 export const ITEM_TYPE_LABEL: Record<CatalogOption["type"], string> = {
   service: "Services",

@@ -53,7 +53,7 @@ export async function addInvoiceItem(visitId: string, input: InvoiceItemInput): 
     parsed.data.catalogItemId,
     parsed.data.qty,
     parsed.data.lineId,
-    found.visit.counter_sale,
+    found.visit.counter_sale ? { petSpecies: found.visit.pet?.species } : undefined,
   );
   if (billError) return billError;
 

@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { setBillSaving } from "@/lib/bill-saving";
 import { cents } from "@/lib/billing";
 import { formatDate, formatMoney } from "@/lib/format";
-import { COUNTER_ITEMS_ONLY, fitsSpecies, ITEM_TYPE_LABEL, soldAtCounter, type CatalogOption } from "@/lib/vet";
+import { COUNTER_ITEMS_ONLY, counterRefusal, fitsSpecies, ITEM_TYPE_LABEL, type CatalogOption } from "@/lib/vet";
 import { formatKg, unitsForWeight, weightPrices, type PricingPatient } from "@/lib/weight-pricing";
 
 /**
@@ -240,6 +240,7 @@ export function BillEditor({
   allowCustom = false,
   quickServices = true,
   counterSale = false,
+  petSpecies,
   reminders,
 }: {
   visitId: string;
@@ -257,8 +258,10 @@ export function BillEditor({
   allowCustom?: boolean;
   /** One-click buttons for common services; off for a counter sale, where items are searched or scanned. */
   quickServices?: boolean;
-  /** A bill without a visit: only products, showers, and deworming, tick and flea items can be added. */
+  /** A bill without a visit: only products, grooming (shower, cut, nails), and deworming, tick and flea items can be added. */
   counterSale?: boolean;
+  /** Counter sale: the pet's animal, so a cat is offered the cat shower and cut, and a dog the dog ones. */
+  petSpecies?: string;
   /** Counter sale: the lines that can have a reminder (deworming, ticks and fleas), by line id. */
   reminders?: { today: string; lines: Record<string, LineReminderInfo> };
 }) {
@@ -296,8 +299,8 @@ export function BillEditor({
   // Weight bands are offered through the "Priced by weight" buttons, not as quick-add services.
   // What can be picked for this patient: dog-only items are not offered for a cat, and the other way round.
   const offered = useMemo(
-    () => catalog.filter((c) => (!patient || fitsSpecies(c, patient.species)) && (!counterSale || soldAtCounter(c))),
-    [catalog, patient, counterSale],
+    () => catalog.filter((c) => (!patient || fitsSpecies(c, patient.species)) && (!counterSale || !counterRefusal(c, petSpecies))),
+    [catalog, patient, counterSale, petSpecies],
   );
   const services = offered.filter((c) => c.type === "service" && !c.priceGroup);
   const byWeight = useMemo(() => (patient ? weightPrices(catalog, patient) : []), [catalog, patient]);
@@ -374,8 +377,9 @@ export function BillEditor({
       return;
     }
     // A scanned barcode finds any item of the price list.
-    if (counterSale && !soldAtCounter(item)) {
-      toast.error(`${item.name}: ${COUNTER_ITEMS_ONLY}`);
+    const refusal = counterSale ? counterRefusal(item, petSpecies) : null;
+    if (refusal) {
+      toast.error(`${item.name}: ${refusal}`);
       return;
     }
     // Pills dosed by weight (1 per 10 kg): the quantity comes from the weight unless one was typed.

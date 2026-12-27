@@ -188,10 +188,11 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
             visitId={visit.id}
             readOnly={!editable}
             items={items ?? []}
-            // A counter sale offers items for both animals: the owner of a dog may buy cat food.
+            // A counter sale offers goods for both animals (the owner of a dog may buy cat food), but grooming only for this pet's.
             patient={sale ? undefined : { species: visit.pet.species, ...weight }}
             allowCustom
             quickServices={!sale}
+            petSpecies={visit.pet.species}
             counterSale={sale}
             reminders={sale ? { today, lines: reminderLines } : undefined}
             emptyText={sale ? "Nothing on the bill yet. Search for an item below or scan its barcode." : "The vet did not bill anything. Add items from the price list."}
