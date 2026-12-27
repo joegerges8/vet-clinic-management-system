@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { PetFace } from "@/components/pet-face";
 import { formatDate, formatPhone, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
@@ -168,7 +169,8 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
           <ChevronLeftIcon className="size-4" /> Today&apos;s patients
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold">{pet.name}</h1>
+          <PetFace species={pet.species} />
+          <h1 className="text-2xl font-bold tracking-tight">{pet.name}</h1>
           <span className="text-muted-foreground">
             <Link href={`/customers/${visit.owner_id}`} className="hover:underline">
               {ownerName}

@@ -14,8 +14,8 @@ export const metadata: Metadata = { title: "Patients" };
 
 export default function VetHome() {
   return (
-    <div className="max-w-5xl space-y-6">
-      <h1 className="text-2xl font-semibold">Today&apos;s patients</h1>
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold tracking-tight">Today&apos;s patients</h1>
       <Suspense fallback={<ListSkeleton />}>
         <Patients />
       </Suspense>

@@ -75,7 +75,7 @@ export function CalendarView({
   const title =
     view === "week" ? `${formatDay(firstDay)} – ${formatDay(addDays(firstDay, 6))} ${firstDay.slice(0, 4)}` : formatLongDay(date);
   const filterChip = (on: boolean) =>
-    "rounded-md px-3 py-1.5 text-sm font-medium " + (on ? "bg-teal-50 text-teal-800" : "text-zinc-600 hover:bg-zinc-100");
+    "rounded-md px-3 py-1.5 text-sm font-medium " + (on ? "bg-secondary text-secondary-foreground" : "text-zinc-600 hover:bg-zinc-100");
 
   return (
     <div className="space-y-4">
@@ -287,7 +287,7 @@ function DayGrid({
                     className={
                       "absolute inset-x-0 block " +
                       (i % 4 === 0 ? "border-t border-zinc-200 " : "border-t border-dashed border-zinc-100 ") +
-                      (past ? "cursor-default bg-zinc-50/70" : "hover:bg-teal-50/60")
+                      (past ? "cursor-default bg-zinc-50/70" : "hover:bg-secondary/60")
                     }
                     style={{ top: i * SLOT_PX, height: SLOT_PX }}
                   />
@@ -349,7 +349,7 @@ function WeekGrid({
         const list = byDay.get(d) ?? [];
         const sunday = new Date(`${d}T12:00:00Z`).getUTCDay() === 0;
         return (
-          <section key={d} className={`flex min-h-48 flex-col rounded-xl border bg-white ${d === today ? "ring-2 ring-teal-600" : ""} ${sunday ? "bg-zinc-50" : ""}`}>
+          <section key={d} className={`flex min-h-48 flex-col rounded-xl border bg-white ${d === today ? "ring-2 ring-primary" : ""} ${sunday ? "bg-zinc-50" : ""}`}>
             <div className="flex items-center justify-between border-b px-2 py-1.5">
               <Link href={dayHref(d)} className="text-sm font-medium hover:underline">
                 {formatDay(d)}

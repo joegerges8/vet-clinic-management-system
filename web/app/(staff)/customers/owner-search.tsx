@@ -112,7 +112,7 @@ export function OwnerSearch() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
-          className="h-12 bg-white pl-10 text-base md:text-base"
+          className="h-11 bg-white pl-10 text-base md:text-base"
         />
         {shown.status === "loading" && (
           <Loader2Icon className="absolute top-1/2 right-3 size-5 -translate-y-1/2 animate-spin text-muted-foreground" />
@@ -144,7 +144,7 @@ export function OwnerSearch() {
                 href={ownerHref(owner.id)}
                 onMouseEnter={() => setActive(i)}
                 className={
-                  "flex items-center gap-4 px-4 py-3 " + (i === active ? "bg-teal-50" : "hover:bg-zinc-50")
+                  "flex items-center gap-4 px-4 py-3 " + (i === active ? "bg-secondary" : "hover:bg-zinc-50")
                 }
               >
                 <div className="min-w-0 flex-1">

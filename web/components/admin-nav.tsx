@@ -170,8 +170,19 @@ export function AdminCrumb({ clinic }: { clinic: string }) {
  * The sidebar and its menu button. On wide screens the sidebar is always shown; on phones and
  * small tablets it slides in over the page when the button is pressed, and closes on a link,
  * a tap outside it, or Escape. `sidebar` is the sidebar's content, `bar` the rest of the top bar.
+ * `barOnlyOnSmall` hides the top bar on wide screens (reception and vets: only the menu button needs it).
  */
-export function AdminChrome({ sidebar, bar, children }: { sidebar: ReactNode; bar: ReactNode; children: ReactNode }) {
+export function AdminChrome({
+  sidebar,
+  bar,
+  barOnlyOnSmall = false,
+  children,
+}: {
+  sidebar: ReactNode;
+  bar: ReactNode;
+  barOnlyOnSmall?: boolean;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const [shownFor, setShownFor] = useState(pathname);
@@ -211,7 +222,7 @@ export function AdminChrome({ sidebar, bar, children }: { sidebar: ReactNode; ba
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-3 sm:px-6">
+        <div className={`flex shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-3 sm:px-6 ${barOnlyOnSmall ? "lg:hidden" : ""}`}>
           <button
             type="button"
             onClick={() => setOpen(true)}

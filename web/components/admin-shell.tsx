@@ -18,6 +18,52 @@ function initials(name: string): string {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "A";
 }
 
+/** The outer box of every staff page: sidebar and page side by side, in the clinic's colours (globals.css). */
+export const FRAME_CLASS = `${inter.variable} admin-theme flex h-dvh w-full overflow-hidden`;
+
+/** Clinic name with the paw, at the top of the sidebar. */
+export function SidebarBrand({ clinicName }: { clinicName: string }) {
+  return (
+    <div className="flex items-center gap-2.5 border-b border-sidebar-border py-5 pr-12 pl-5 lg:pr-5">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary">
+        <PawPrint size={16} className="text-white" />
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-[0.8125rem] leading-tight font-bold tracking-[-0.01em] text-white">{clinicName}</p>
+        <p className="text-[0.625rem] tracking-[0.04em] text-[rgba(226,234,242,0.5)]">CLINIC SYSTEM</p>
+      </div>
+    </div>
+  );
+}
+
+/** Who is logged in, with Sign out, at the bottom of the sidebar. `badge` is the initials in the round badge. */
+export function SidebarUser({ name, role, badge }: { name: ReactNode; role: string; badge?: string }) {
+  return (
+    <div className="border-t border-sidebar-border px-3 py-3">
+      <div className="flex items-center gap-2.5 rounded-md px-3 py-2">
+        {badge && (
+          <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[0.6875rem] font-semibold text-white">
+            {badge}
+          </div>
+        )}
+        <div className="min-w-0 text-left">
+          <p className={`text-xs font-medium text-sidebar-foreground ${badge ? "truncate" : ""}`}>{name}</p>
+          <p className="truncate text-[0.625rem] text-[rgba(226,234,242,0.6)]">{role}</p>
+        </div>
+        <form action={signOut} className="ml-auto">
+          <button
+            title="Sign out"
+            aria-label="Sign out"
+            className="flex size-8 items-center justify-center rounded-md text-[rgba(226,234,242,0.6)] hover:bg-white/5 hover:text-white"
+          >
+            <LogOut size={14} />
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The admin frame around any page, for a logged-in admin. StaffShell uses it too, so an admin
  * keeps the sidebar on the reception, calendar, vet and customer pages.
@@ -36,42 +82,15 @@ export async function AdminFrame({ staff, children }: { staff: Staff & { role: R
   const clinicName = clinic?.name || "Vet Clinic";
 
   return (
-    <div className={`${inter.variable} admin-theme flex h-dvh w-full overflow-hidden`}>
+    <div className={FRAME_CLASS}>
       <AdminChrome
         sidebar={
           <>
-            <div className="flex items-center gap-2.5 border-b border-sidebar-border py-5 pr-12 pl-5 lg:pr-5">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary">
-                <PawPrint size={16} className="text-white" />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-[0.8125rem] leading-tight font-bold tracking-[-0.01em] text-white">{clinicName}</p>
-                <p className="text-[0.625rem] tracking-[0.04em] text-[rgba(226,234,242,0.5)]">CLINIC SYSTEM</p>
-              </div>
-            </div>
+            <SidebarBrand clinicName={clinicName} />
 
             <AdminNav badges={{ "/reception": inClinic ?? 0, "/admin/messages": unread ?? 0 }} />
 
-            <div className="border-t border-sidebar-border px-3 py-3">
-              <div className="flex items-center gap-2.5 rounded-md px-3 py-2">
-                <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[0.6875rem] font-semibold text-white">
-                  {initials(staff.fullName)}
-                </div>
-                <div className="min-w-0 text-left">
-                  <p className="truncate text-xs font-medium text-sidebar-foreground">{staff.fullName}</p>
-                  <p className="truncate text-[0.625rem] text-[rgba(226,234,242,0.4)]">{ROLE_LABEL[staff.role]}</p>
-                </div>
-                <form action={signOut} className="ml-auto">
-                  <button
-                    title="Sign out"
-                    aria-label="Sign out"
-                    className="flex size-8 items-center justify-center rounded-md text-[rgba(226,234,242,0.45)] hover:bg-white/5 hover:text-white"
-                  >
-                    <LogOut size={14} />
-                  </button>
-                </form>
-              </div>
-            </div>
+            <SidebarUser name={staff.fullName} role={ROLE_LABEL[staff.role]} badge={initials(staff.fullName)} />
           </>
         }
         bar={

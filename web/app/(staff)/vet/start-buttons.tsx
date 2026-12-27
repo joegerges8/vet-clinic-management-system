@@ -13,7 +13,7 @@ import { startVisit } from "./actions";
 
 /**
  * One Start button per doctor: the vets share one login, so the doctor who takes the patient
- * clicks their own name. A doctor already with a patient is greyed out (one patient at a time).
+ * clicks their own name. A doctor already with a patient cannot take another (one patient at a time).
  * `busy` maps a doctor's id to the pet they are with.
  */
 export function StartButtons({
@@ -51,20 +51,24 @@ export function StartButtons({
         startStarting(() => router.push(`/vet/visits/${visitId}`));
       } else {
         toast.success(`Dr ${doctor.name} started the consultation.`);
-        window.dispatchEvent(new Event(DOCTOR_CHANGED_EVENT)); // top bar shows the doctor
+        window.dispatchEvent(new Event(DOCTOR_CHANGED_EVENT)); // sidebar shows the doctor
       }
     });
   }
 
+  // The patient list shows who is busy at the top, so it offers only the free doctors. The visit page has
+  // no such cards: there the busy ones stay, greyed out. The doctor just clicked stays while the page opens.
+  const offered = then === "open" ? doctors.filter((d) => !busy[d.id] || (starting && chosen === d.id)) : doctors;
   const allBusy = doctors.length > 0 && doctors.every((d) => busy[d.id]);
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-1.5">
-      <span className="text-xs text-muted-foreground">{allBusy ? "All doctors are busy" : "Start:"}</span>
-      {doctors.map((d) => (
+    <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+      <span className="text-xs text-muted-foreground">{allBusy ? "All doctors are busy" : "Start with"}</span>
+      {offered.map((d) => (
         <Button
           key={d.id}
-          size="sm"
+          size="lg"
+          className="font-semibold"
           disabled={starting || !!busy[d.id]}
           title={busy[d.id] ? `Dr ${d.name} is with ${busy[d.id]}` : `Dr ${d.name} takes this patient`}
           onClick={() => start(d)}

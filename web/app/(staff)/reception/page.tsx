@@ -20,16 +20,16 @@ export const metadata: Metadata = { title: "Reception" };
 
 export default function ReceptionHome() {
   return (
-    <div className="space-y-8">
-      <section className="max-w-3xl space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="text-2xl font-semibold">Find a customer</h1>
-          <Link href="/customers/new" className={buttonVariants()}>
-            <PlusIcon /> New customer
-          </Link>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-start gap-3">
+        <h1 className="mr-3 flex h-11 items-center text-2xl font-bold tracking-tight">Reception</h1>
+        <div className="order-last min-w-0 basis-full md:order-none md:flex-1 md:basis-0">
+          <OwnerSearch />
         </div>
-        <OwnerSearch />
-      </section>
+        <Link href="/customers/new" className={buttonVariants({ className: "ml-auto h-11 px-4 font-semibold" })}>
+          <PlusIcon /> New customer
+        </Link>
+      </header>
 
       {/* The search shows at once; the board streams in when its data is loaded. */}
       <Suspense fallback={<BoardSkeleton />}>

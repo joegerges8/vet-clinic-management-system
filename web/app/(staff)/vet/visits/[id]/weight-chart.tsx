@@ -10,7 +10,7 @@ export type WeightPoint = { date: string; kg: number };
 const W = 400;
 const H = 150;
 const PAD = { top: 12, right: 48, bottom: 22, left: 34 };
-const LINE = "#0f766e"; // teal-700, the app's accent
+const LINE = "#0c7a8b"; // clinic teal (--primary)
 const GRID = "#e4e4e7"; // zinc-200
 const AXIS_TEXT = "#71717a"; // zinc-500
 

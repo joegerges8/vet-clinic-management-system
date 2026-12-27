@@ -47,7 +47,7 @@ export function SwitchDoctor({
       }
       toast.success(`Dr ${doctor.name} has taken over ${petName}.`);
       setOpen(false);
-      window.dispatchEvent(new Event(DOCTOR_CHANGED_EVENT)); // top bar shows the new doctor
+      window.dispatchEvent(new Event(DOCTOR_CHANGED_EVENT)); // sidebar shows the new doctor
       router.refresh();
     });
   }
@@ -56,7 +56,7 @@ export function SwitchDoctor({
 
   return (
     <div className="flex items-center gap-2">
-      <span className="inline-flex items-center gap-1.5 rounded-lg bg-teal-50 px-2.5 py-1 text-sm font-medium text-teal-900">
+      <span className="inline-flex items-center gap-1.5 rounded-lg bg-secondary px-2.5 py-1 text-sm font-medium text-secondary-foreground">
         <StethoscopeIcon className="size-4" /> Dr {current.name}
       </span>
       {canSwitch && others.length > 0 && (

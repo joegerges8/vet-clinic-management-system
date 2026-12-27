@@ -1,9 +1,10 @@
 import { io } from "next/cache";
-import { CalendarPlusIcon, PawPrintIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { CalendarPlusIcon, PencilIcon, PlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { PetFace } from "@/components/pet-face";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -144,7 +145,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
           <ul className="divide-y rounded-xl border bg-white">
             {pets.map((pet) => (
               <li key={pet.id} className={`flex items-center gap-3 px-4 py-3 ${pet.deceased_at ? "opacity-60" : ""}`}>
-                <PawPrintIcon className="size-4 shrink-0 text-muted-foreground" />
+                <PetFace species={pet.species} className="size-9" />
                 <div className="min-w-0 flex-1">
                   <span className="font-medium">{pet.name}</span>{" "}
                   <span className="text-sm text-muted-foreground">

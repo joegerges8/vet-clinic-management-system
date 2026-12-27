@@ -366,7 +366,7 @@ function GiveForm({
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
-            className="size-4 accent-teal-700"
+            className="size-4 accent-primary"
             checked={addToBill}
             onChange={(e) => setAddToBill(e.target.checked)}
           />
@@ -438,7 +438,7 @@ function ReminderChoice({
               className={
                 "rounded-lg border px-3 py-1.5 text-sm transition-colors " +
                 (selected
-                  ? "border-teal-700 bg-teal-700 text-white"
+                  ? "border-primary bg-primary text-primary-foreground"
                   : "bg-white hover:bg-zinc-100")
               }
             >

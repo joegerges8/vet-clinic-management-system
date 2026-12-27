@@ -5,13 +5,13 @@ import { useEffect, useState } from "react";
 
 import { createClient } from "@/lib/supabase/client";
 
-/** Fired after a patient is handed to another doctor, so the top bar updates at once. */
+/** Fired after a patient is handed to another doctor, so the sidebar updates at once. */
 export const DOCTOR_CHANGED_EVENT = "doctor-changed";
 
 const VISIT_PAGE = /^\/vet\/visits\/([0-9a-f-]{36})/i;
 
 /**
- * Name in the top bar for the shared vet login: on a patient's visit page, the doctor treating
+ * Name in the sidebar for the shared vet login: on a patient's visit page, the doctor treating
  * that patient; anywhere else (or before a doctor takes the patient), all the doctors (`everyone`).
  */
 export function CurrentDoctor({ everyone }: { everyone: string }) {

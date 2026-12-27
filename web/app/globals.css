@@ -55,8 +55,8 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  /* Clinic teal (Tailwind teal-700) for primary buttons, matching the top bar. */
-  --primary: oklch(0.511 0.096 186.391);
+  /* Clinic teal, the same as .admin-theme: login, printouts and dialogs (which open outside the frame) use this. */
+  --primary: #0c7a8b;
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -130,9 +130,9 @@
   }
 }
 /*
- * Admin pages only: the "VetCare" design (dark navy sidebar, clinic teal, grey-blue page).
- * Set on the admin frame (components/admin-shell.tsx), so reception and vet keep the default look.
- * Dialogs open outside the frame and keep the default look too.
+ * Every staff page: the "VetCare" design (dark navy sidebar, clinic teal, grey-blue page).
+ * Set on the page frame (FRAME_CLASS in components/admin-shell.tsx).
+ * Dialogs open outside the frame and keep the default look.
  */
 .admin-theme {
   --background: #f4f6f9;
@@ -167,7 +167,7 @@
   color: var(--foreground);
 }
 
-/* Admins read larger text: every rem-based size (text, spacing) grows by 12.5% while the admin frame is shown. */
+/* Staff read larger text: every rem-based size (text, spacing) grows by 12.5% while the frame is shown. */
 html:has(.admin-theme) {
   font-size: 112.5%;
 }

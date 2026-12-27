@@ -40,10 +40,9 @@ export function ProfileSkeleton() {
 export function BoardSkeleton() {
   return (
     <section className="space-y-3" aria-busy="true" aria-label="Loading">
-      <Bar className="h-7 w-40" />
       <div className="grid gap-4 md:grid-cols-3">
         {Array.from({ length: 3 }, (_, i) => (
-          <div key={i} className="space-y-2 rounded-xl border border-t-4 bg-white p-2">
+          <div key={i} className="space-y-2 rounded-2xl bg-zinc-100 p-3">
             <Bar className="mx-2 my-1 h-5 w-24" />
             <Bar className="h-20 w-full" />
           </div>
@@ -78,10 +77,15 @@ export function FormSkeleton() {
   );
 }
 
-/** Vet's patient list: two sections of rows. */
+/** Vet's patient list: the doctors, then two sections of rows. */
 export function ListSkeleton() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 3 }, (_, i) => (
+          <Bar key={i} className="h-18 rounded-xl" />
+        ))}
+      </div>
       {Array.from({ length: 2 }, (_, s) => (
         <div key={s} className="space-y-2">
           <Bar className="h-6 w-32" />

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { LiveIndicator } from "@/components/live-indicator";
+import { PetFace, speciesLabel } from "@/components/pet-face";
 import { buttonVariants } from "@/components/ui/button";
 import { loadSeenToday, type BoardVisit, type Doctor, type SeenVisit } from "@/lib/board";
 import { formatTime } from "@/lib/format";
@@ -17,8 +18,8 @@ import { CancelVisitDialog } from "../customers/cancel-visit-dialog";
 import { StartButtons } from "./start-buttons";
 
 /**
- * The vets' list of today's patients, updating live: who is waiting (oldest first), and who was
- * seen today (patients a doctor is still with come first). The vets share one login: a waiting patient is taken
+ * The vets' list of today's patients, updating live: each doctor with the patient they are
+ * with (or free), who is waiting (oldest first), and who was seen today. The vets share one login: a waiting patient is taken
  * by clicking the doctor's name; each doctor treats one patient at a time.
  */
 export function PatientList({
@@ -58,9 +59,23 @@ export function PatientList({
   const busy: Record<string, string> = {};
   for (const v of inConsultation) if (v.doctorId) busy[v.doctorId] = v.petName;
 
+  // Patients shown on a doctor's card are left out of "Seen today"; any other stays there (e.g. a doctor since removed).
+  const withDoctor = new Map(inConsultation.filter((v) => v.doctorId).map((v) => [v.doctorId!, v]));
+  const onCard = new Set(doctors.map((d) => withDoctor.get(d.id)?.id));
+  const seenRows = seen.filter((v) => !onCard.has(v.id));
+
   return (
     <div className="space-y-6">
-      <LiveIndicator state={live} />
+      <section aria-label="Doctors" className="space-y-2">
+        <div className="flex justify-end">
+          <LiveIndicator state={live} />
+        </div>
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {doctors.map((d) => (
+            <DoctorCard key={d.id} doctor={d} visit={withDoctor.get(d.id)} now={now} />
+          ))}
+        </ul>
+      </section>
 
       <Section title="Waiting" count={waiting.length} empty="Nobody is waiting.">
         {waiting.map((v) => (
@@ -71,12 +86,47 @@ export function PatientList({
         ))}
       </Section>
 
-      <Section title="Seen today" count={seen.length} empty="Patients taken today will be listed here.">
-        {seen.map((v) => (
+      <Section title="Seen today" count={seenRows.length} empty="Finished patients will be listed here.">
+        {seenRows.map((v) => (
           <SeenRow key={v.id} visit={v} />
         ))}
       </Section>
     </div>
+  );
+}
+
+/** A doctor and the patient they are with now, or "Free now". */
+function DoctorCard({ doctor, visit: v, now }: { doctor: Doctor; visit?: BoardVisit; now: number | null }) {
+  return (
+    <li className="flex min-w-0 items-center gap-3 rounded-xl border bg-card px-4 py-3">
+      {v ? <PetFace species={v.species} /> : <span className="size-11 shrink-0 rounded-full border-2 border-dashed border-slate-400" />}
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">Dr {doctor.name}</div>
+        {v ? (
+          <>
+            <div className="text-sm text-muted-foreground">
+              With {v.petName}
+              {now !== null && `, ${minutesSince(v.startedAt ?? v.arrivedAt, now)}`}
+            </div>
+            {v.allergies && (
+              <div className="flex items-start gap-1 text-xs font-semibold text-red-800">
+                <TriangleAlertIcon className="mt-0.5 size-3 shrink-0" /> Allergies: {v.allergies}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="text-sm font-medium text-emerald-700">Free now</div>
+        )}
+      </div>
+      {v && (
+        <div className="flex shrink-0 flex-col items-center gap-1">
+          <Link href={`/vet/visits/${v.id}`} aria-label={`Open ${v.petName}`} className={buttonVariants({ size: "lg", className: "px-4 font-semibold" })}>
+            Open
+          </Link>
+          <CancelVisitDialog visitId={v.id} petName={v.petName} />
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -95,7 +145,7 @@ function Section({
     <section className="space-y-2">
       <h2 className="flex items-center gap-2 text-lg font-semibold">
         {title}
-        <span className="rounded-full bg-zinc-100 px-2 text-sm font-normal tabular-nums">{count}</span>
+        <span className="rounded-full bg-slate-200 px-2 text-sm font-normal tabular-nums">{count}</span>
       </h2>
       {count === 0 ? (
         <p className="rounded-xl border border-dashed bg-white p-4 text-sm text-muted-foreground">{empty}</p>
@@ -118,19 +168,17 @@ function Row({
   now: number | null;
   children: React.ReactNode;
 }) {
-  const waiting = v.status === "waiting";
-  const since = waiting ? v.arrivedAt : (v.startedAt ?? v.arrivedAt);
   const age = petAge(v.birthDate, today);
 
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-      <div className="min-w-0 flex-1">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
+      <PetFace species={v.species} className="size-12" />
+      <div className="min-w-48 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
-          <span className="text-base font-medium">{v.petName}</span>
+          <span className="text-base font-semibold">{v.petName}</span>
           <span className="text-sm text-muted-foreground">
-            {[v.species === "cat" ? "Cat" : "Dog", age].filter(Boolean).join(" · ")}
+            {[speciesLabel(v.species), age, v.ownerName].filter(Boolean).join(" · ")}
           </span>
-          <span className="text-sm text-muted-foreground">— {v.ownerName}</span>
         </div>
         <p className="line-clamp-2 text-sm">{v.reason}</p>
         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
@@ -139,18 +187,12 @@ function Row({
               <TriangleAlertIcon className="size-3" /> Allergies: {v.allergies}
             </span>
           )}
-          {!waiting && v.doctorName && (
-            <span className="rounded bg-teal-50 px-1.5 py-0.5 font-medium text-teal-900">Dr {v.doctorName}</span>
-          )}
         </div>
       </div>
 
       <div className="text-right text-xs text-muted-foreground tabular-nums">
-        {waiting ? "Arrived" : "Started"} {formatTime(since)}
-        {now !== null && <div className="text-sm font-medium text-foreground">{minutesSince(since, now)}</div>}
-        <div className={v.doctorName ? "mt-0.5 font-medium text-teal-800" : "mt-0.5"}>
-          {v.doctorName ? `With Dr ${v.doctorName}` : "No doctor yet"}
-        </div>
+        {now !== null && <div className="text-sm font-semibold text-foreground">{minutesSince(v.arrivedAt, now)}</div>}
+        Arrived {formatTime(v.arrivedAt)}
       </div>
 
       {children}
@@ -163,10 +205,10 @@ function SeenRow({ visit: v }: { visit: SeenVisit }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
       <span className="w-12 text-sm text-muted-foreground tabular-nums">{formatTime(v.startedAt)}</span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-48 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-medium">{v.petName}</span>
-          <span className="text-sm text-muted-foreground">({v.species === "cat" ? "Cat" : "Dog"}) —</span>
+          <span className="text-sm text-muted-foreground">({speciesLabel(v.species)}) —</span>
           <Link href={`/customers/${v.ownerId}`} className="text-sm text-muted-foreground hover:text-foreground hover:underline">
             {v.ownerName}
           </Link>
