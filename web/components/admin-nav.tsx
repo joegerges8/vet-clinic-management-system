@@ -7,6 +7,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   Menu,
+  MessageCircle,
   Receipt,
   Settings,
   Stethoscope,
@@ -18,6 +19,8 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+
+import { MESSAGES_PATH, useUnreadMessages } from "@/lib/use-unread-messages";
 
 type Item = { href: string; label: string; icon: LucideIcon };
 /** A sidebar entry that opens to show its sub-pages instead of being a link itself. */
@@ -49,6 +52,7 @@ const GROUPS: { label: string; items: Entry[] }[] = [
       { href: "/reception/calendar", label: "Calendar", icon: CalendarDays },
       { href: "/vet", label: "Vet", icon: Stethoscope },
       { href: "/customers", label: "Customers", icon: Users },
+      { href: MESSAGES_PATH, label: "WhatsApp messages", icon: MessageCircle },
     ],
   },
   {
@@ -73,6 +77,7 @@ function currentItem(pathname: string): Item | undefined {
 /** Sidebar links. `badges` puts a count next to an item, keyed by its link. */
 export function AdminNav({ badges }: { badges: Record<string, number> }) {
   const pathname = usePathname();
+  const unread = useUnreadMessages(badges[MESSAGES_PATH] ?? 0);
   // The item just clicked is highlighted at once, before its page has loaded.
   const [clicked, setClicked] = useState<{ href: string; from: string } | null>(null);
   const current = clicked && clicked.from === pathname ? clicked.href : currentItem(pathname)?.href;
@@ -82,7 +87,7 @@ export function AdminNav({ badges }: { badges: Record<string, number> }) {
 
   const link = ({ href, label, icon: Icon }: Item, sub = false) => {
     const active = href === current;
-    const badge = badges[href];
+    const badge = href === MESSAGES_PATH ? unread : badges[href];
     return (
       <li key={href}>
         <Link

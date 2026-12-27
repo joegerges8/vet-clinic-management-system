@@ -1219,6 +1219,53 @@ export type Database = {
           },
         ]
       }
+      whatsapp_messages_in: {
+        Row: {
+          auto_replied_at: string | null
+          body: string | null
+          from_phone: string
+          id: string
+          kind: string
+          owner_id: string | null
+          profile_name: string | null
+          received_at: string
+          seen_at: string | null
+          wa_message_id: string
+        }
+        Insert: {
+          auto_replied_at?: string | null
+          body?: string | null
+          from_phone: string
+          id?: string
+          kind: string
+          owner_id?: string | null
+          profile_name?: string | null
+          received_at?: string
+          seen_at?: string | null
+          wa_message_id: string
+        }
+        Update: {
+          auto_replied_at?: string | null
+          body?: string | null
+          from_phone?: string
+          id?: string
+          kind?: string
+          owner_id?: string | null
+          profile_name?: string | null
+          received_at?: string
+          seen_at?: string | null
+          wa_message_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_messages_in_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "owners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       owner_overview: {

@@ -24,9 +24,14 @@ function initials(name: string): string {
  */
 export async function AdminFrame({ staff, children }: { staff: Staff & { role: Role }; children: ReactNode }) {
   const supabase = await createClient();
-  const [{ data: clinic }, { count: inClinic }] = await Promise.all([
+  const [{ data: clinic }, { count: inClinic }, { count: unread }] = await Promise.all([
     supabase.from("clinic_settings").select("name").maybeSingle(),
     supabase.from("visits").select("id", { count: "exact", head: true }).in("status", OPEN_STATUSES),
+    supabase
+      .from("whatsapp_messages_in")
+      .select("id", { count: "exact", head: true })
+      .is("seen_at", null)
+      .neq("kind", "reaction"),
   ]);
   const clinicName = clinic?.name || "Vet Clinic";
 
@@ -45,7 +50,7 @@ export async function AdminFrame({ staff, children }: { staff: Staff & { role: R
               </div>
             </div>
 
-            <AdminNav badges={{ "/reception": inClinic ?? 0 }} />
+            <AdminNav badges={{ "/reception": inClinic ?? 0, "/admin/messages": unread ?? 0 }} />
 
             <div className="border-t border-sidebar-border px-3 py-3">
               <div className="flex items-center gap-2.5 rounded-md px-3 py-2">
