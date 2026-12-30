@@ -101,6 +101,7 @@ const cancelVisitSchema = z.object({
 
 /**
  * Cancels a visit that is still open (customer left, opened by mistake, ...).
+ * The database deletes everything recorded in it (doses with their reminders, consultation, bill...).
  * The database refuses when a payment was already taken; staff may cancel, admins always.
  */
 export async function cancelVisit(input: z.infer<typeof cancelVisitSchema>): Promise<OpenVisitResult> {

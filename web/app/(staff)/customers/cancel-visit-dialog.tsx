@@ -32,7 +32,7 @@ export function CancelVisitDialog({
   visitId: string;
   petName: string;
   what?: "visit" | "bill";
-  /** Runs just before cancelling (the vet's form saves what was typed: a cancelled visit can no longer be changed). */
+  /** Runs just before cancelling (the vet's form finishes its autosave, so nothing is saved after the visit is cancelled). */
   beforeCancel?: () => Promise<unknown>;
   /** Page to open once cancelled; by default the current page is refreshed. */
   goTo?: string;
@@ -88,7 +88,12 @@ export function CancelVisitDialog({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Cancel the {what} for {petName}?</DialogTitle>
-            <DialogDescription>It leaves the waiting board and stays in the visit history as cancelled.</DialogDescription>
+            <DialogDescription>
+              {what === "bill"
+                ? "Its items, and any reminders they created, are deleted."
+                : "Everything recorded in this visit is deleted: vaccines, deworming and their reminders, the consultation, prescriptions and the bill."}{" "}
+              Only the cancelled {what} and its reason stay in the history.
+            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-2">
