@@ -5,11 +5,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PetFace } from "@/components/pet-face";
+import { RemindersDue } from "@/components/reminders-due";
 import { formatDate, formatPhone, formatTime } from "@/lib/format";
 import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
-import { loadDoctors } from "@/lib/board";
+import { ACTIVE_APPOINTMENT } from "@/lib/appointments";
+import { loadDoctors, startOfDayInBeirut } from "@/lib/board";
 import { loadHospitalNotes } from "@/lib/hospital";
+import { RECALL_PREFIX, upcomingReminders } from "@/lib/reminders";
 import { createClient } from "@/lib/supabase/server";
 import { consultationToInput, fitsSpecies, type CatalogOption, type ReminderOption } from "@/lib/vet";
 import { VISIT_STATUS_CLASS, VISIT_STATUS_LABEL } from "@/lib/visit";
@@ -52,6 +55,8 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
     { data: treating },
     { data: schedules },
     { data: hospitalNotes },
+    { data: recalls },
+    { data: deletedReminders },
   ] = await Promise.all([
       visitQuery,
       supabase
@@ -90,7 +95,7 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
         .limit(50),
       supabase
         .from("vaccinations")
-        .select("id, vaccine_name, catalog_item_id, date_given, next_due_date, next_catalog_item_id, next_vaccine_name, visit_id, batch_no, of:pets!inner(visits!inner(id))")
+        .select("id, pet_id, vaccine_name, catalog_item_id, date_given, next_due_date, next_catalog_item_id, next_vaccine_name, visit_id, batch_no, item:catalog_items!vaccinations_catalog_item_id_fkey(type, parasite_control), next:catalog_items!vaccinations_next_catalog_item_id_fkey(type, parasite_control), of:pets!inner(visits!inner(id))")
         .eq("of.visits.id", id) // all vaccines of this visit's pet
         .order("date_given", { ascending: false })
         .order("created_at", { ascending: false }),
@@ -105,6 +110,16 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
         )
         .order("sort"),
       loadHospitalNotes(supabase, id),
+      // Coming vaccine recalls imported from the old system, and the reminders staff deleted, for this pet.
+      supabase
+        .from("appointments")
+        .select("scheduled_at, reason, of:pets!inner(visits!inner(id))")
+        .eq("of.visits.id", id)
+        .in("status", ACTIVE_APPOINTMENT)
+        .is("doctor_id", null)
+        .like("reason", `${RECALL_PREFIX}%`)
+        .gte("scheduled_at", startOfDayInBeirut(todayInBeirut())),
+      supabase.from("dismissed_reminders").select("due_date, treatment, of:pets!inner(visits!inner(id))").eq("of.visits.id", id),
     ]);
   if (!visit || !visit.pet || !visit.owner) notFound();
 
@@ -200,6 +215,18 @@ export default async function VisitPage({ params }: PageProps<"/vet/visits/[id]"
             today={today}
             canAdd
           />
+          {!pet.deceased_at && (
+            <RemindersDue
+              petId={pet.id}
+              reminders={upcomingReminders(
+                petVaccinations ?? [],
+                (recalls ?? []).map((r) => ({ date: dateInBeirut(r.scheduled_at), reason: r.reason })),
+                deletedReminders ?? [],
+                today,
+              )}
+              today={today}
+            />
+          )}
           <WeightChart points={weights} />
           <Timeline visits={pastVisits} />
         </div>

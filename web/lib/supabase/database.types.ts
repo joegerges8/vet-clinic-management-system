@@ -323,6 +323,7 @@ export type Database = {
           dismissed_by: string | null
           due_date: string
           pet_id: string
+          treatment: string
         }
         ComputedFields: never
         Insert: {
@@ -330,12 +331,14 @@ export type Database = {
           dismissed_by?: string | null
           due_date: string
           pet_id: string
+          treatment?: string
         }
         Update: {
           created_at?: string
           dismissed_by?: string | null
           due_date?: string
           pet_id?: string
+          treatment?: string
         }
         Relationships: [
           {

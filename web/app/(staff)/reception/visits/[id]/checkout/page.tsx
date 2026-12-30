@@ -12,6 +12,8 @@ import { isUuid } from "@/lib/owner";
 import { todayInBeirut } from "@/lib/pet";
 import { loadHospitalNotes } from "@/lib/hospital";
 import { HospitalNotes } from "@/components/hospital-notes";
+import { RemindersDue } from "@/components/reminders-due";
+import { loadUpcomingReminders } from "@/lib/reminders";
 import { createClient } from "@/lib/supabase/server";
 import type { LineReminderInfo } from "@/components/line-reminder";
 import { addDays, fitsSpecies, type ReminderOption } from "@/lib/vet";
@@ -48,7 +50,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
       supabase
         .from("visits")
         .select(
-          "id, status, counter_sale, reason, arrived_at, ready_at, hospitalized_at, receipt_no, owner_id, pet_id, doctor_id, doctor:doctors(name), pet:pets(name, species), owner:owners(first_name, last_name), consultation:consultations(diagnosis, follow_up_days, reception_message)",
+          "id, status, counter_sale, reason, arrived_at, ready_at, hospitalized_at, receipt_no, owner_id, pet_id, doctor_id, doctor:doctors(name), pet:pets(name, species, deceased_at), owner:owners(first_name, last_name), consultation:consultations(diagnosis, follow_up_days, reception_message)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -69,7 +71,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
   const remindable = visit.counter_sale
     ? (items ?? []).filter((i) => i.item?.parasite_control && fitsSpecies(i.item, visit.pet!.species))
     : [];
-  const [weight, { data: upcoming }, { data: schedules }] = await Promise.all([
+  const [weight, { data: upcoming }, { data: schedules }, petReminders] = await Promise.all([
     // For services priced by weight (shower, cut, neutering...): the latest weight the vet recorded.
     latestWeight(supabase, visit.pet_id),
     // Next appointment: already booked, or suggested from the vet's follow-up and the vaccines' next due dates.
@@ -88,6 +90,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
           .in("catalog_item_id", remindable.map((i) => i.catalog_item_id!))
           .order("sort")
       : { data: null },
+    visit.pet.deceased_at ? null : loadUpcomingReminders(supabase, visit.pet_id, today),
   ]);
   const reminderLines: Record<string, LineReminderInfo> = {};
   for (const line of remindable) {
@@ -126,7 +129,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
   const paid = cents((payments ?? []).reduce((sum, p) => sum + p.amount, 0));
 
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="space-y-5">
       <div className="space-y-1">
         <Link href={visit.status === "hospitalized" ? "/hospitalization" : "/reception"} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ChevronLeftIcon className="size-4" /> {visit.status === "hospitalized" ? "Hospitalization" : "Waiting board"}
@@ -148,7 +151,7 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
       </div>
 
       {c?.reception_message && (
-        <p className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
+        <p className="flex max-w-4xl items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
           <MessageSquareIcon className="mt-0.5 size-4 shrink-0" />
           <span>
             <span className="font-medium">Message from {visit.doctor?.name ? `Dr ${visit.doctor.name}` : "the vet"}:</span>{" "}
@@ -157,126 +160,138 @@ export default async function CheckoutPage({ params }: PageProps<"/reception/vis
         </p>
       )}
 
-      {!sale && (
-        <section className="grid gap-x-8 gap-y-3 rounded-xl border bg-white p-4 text-sm sm:grid-cols-2">
-          <Item label="Reason">{visitReason(visit.reason)}</Item>
-          <Item label="Diagnosis">{c?.diagnosis || "—"}</Item>
-          <Item label="Vaccines given">
-            {vaccinations && vaccinations.length > 0
-              ? vaccinations
-                  .map((v) => v.vaccine_name + (v.next_due_date ? ` (next ${formatDate(v.next_due_date)})` : ""))
-                  .join(", ")
-              : "—"}
-          </Item>
-          <Item label="Prescriptions">
-            {prescriptions && prescriptions.length > 0
-              ? prescriptions.map((p) => [p.medication, p.dose, p.frequency, p.duration].filter(Boolean).join(" ")).join("; ")
-              : "—"}
-          </Item>
-          {c?.follow_up_days && (
-            <Item label="Come back">
-              In {c.follow_up_days} days, around {formatDate(addDays(today, c.follow_up_days))}
-            </Item>
+      {/* The bill on the left; the pet's coming reminders beside it (below it on a narrow screen). */}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,56rem)_minmax(16rem,20rem)]">
+        <div className="min-w-0 space-y-5">
+          {!sale && (
+            <section className="grid gap-x-8 gap-y-3 rounded-xl border bg-white p-4 text-sm sm:grid-cols-2">
+              <Item label="Reason">{visitReason(visit.reason)}</Item>
+              <Item label="Diagnosis">{c?.diagnosis || "—"}</Item>
+              <Item label="Vaccines given">
+                {vaccinations && vaccinations.length > 0
+                  ? vaccinations
+                      .map((v) => v.vaccine_name + (v.next_due_date ? ` (next ${formatDate(v.next_due_date)})` : ""))
+                      .join(", ")
+                  : "—"}
+              </Item>
+              <Item label="Prescriptions">
+                {prescriptions && prescriptions.length > 0
+                  ? prescriptions.map((p) => [p.medication, p.dose, p.frequency, p.duration].filter(Boolean).join(" ")).join("; ")
+                  : "—"}
+              </Item>
+              {c?.follow_up_days && (
+                <Item label="Come back">
+                  In {c.follow_up_days} days, around {formatDate(addDays(today, c.follow_up_days))}
+                </Item>
+              )}
+            </section>
           )}
-        </section>
-      )}
 
-      {visit.hospitalized_at && (
-        <section className="space-y-2">
-          <h2 className="text-lg font-semibold">Daily treatment</h2>
-          <div className="rounded-xl border bg-white p-4">
-            <HospitalNotes visitId={visit.id} notes={hospitalNotes ?? []} today={today} readOnly={!editable} />
-          </div>
-        </section>
-      )}
-
-      <section className="space-y-2">
-        <h2 className="text-lg font-semibold">Bill</h2>
-        <div className="rounded-xl border bg-white p-4">
-          {!editable && (
-            <p className="mb-3 text-sm text-muted-foreground">
-              {visit.status === "waiting" ? "The vet has not started this visit yet." : `This ${sale ? "bill" : "visit"} is ${VISIT_STATUS_LABEL[visit.status].toLowerCase()}; ${sale ? "it" : "its bill"} can no longer be changed.`}
-            </p>
+          {visit.hospitalized_at && (
+            <section className="space-y-2">
+              <h2 className="text-lg font-semibold">Daily treatment</h2>
+              <div className="rounded-xl border bg-white p-4">
+                <HospitalNotes visitId={visit.id} notes={hospitalNotes ?? []} today={today} readOnly={!editable} />
+              </div>
+            </section>
           )}
-          <CheckoutBill
-            visitId={visit.id}
-            readOnly={!editable}
-            items={items ?? []}
-            // A counter sale offers goods for both animals (the owner of a dog may buy cat food), but grooming only for this pet's.
-            patient={sale ? undefined : { species: visit.pet.species, ...weight }}
-            allowCustom
-            showDates={!!visit.hospitalized_at}
-            quickServices={!sale}
-            petSpecies={visit.pet.species}
-            counterSale={sale}
-            reminders={sale ? { today, lines: reminderLines } : undefined}
-            emptyText={sale ? "Nothing on the bill yet. Search for an item below or scan its barcode." : "The vet did not bill anything. Add items from the price list."}
-            note={
-              sale
-                ? "The pencil changes a line's quantity or discount."
-                : "Items added here, e.g. food bought at the counter, go on the same bill. The pencil changes a line's quantity or discount."
-            }
-          />
-          {sale && editable && (payments ?? []).length === 0 && (
-            <div className="mt-3 flex justify-end">
-              <CancelVisitDialog visitId={visit.id} petName={visit.pet.name} what="bill" />
+
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">Bill</h2>
+            <div className="rounded-xl border bg-white p-4">
+              {!editable && (
+                <p className="mb-3 text-sm text-muted-foreground">
+                  {visit.status === "waiting" ? "The vet has not started this visit yet." : `This ${sale ? "bill" : "visit"} is ${VISIT_STATUS_LABEL[visit.status].toLowerCase()}; ${sale ? "it" : "its bill"} can no longer be changed.`}
+                </p>
+              )}
+              <CheckoutBill
+                visitId={visit.id}
+                readOnly={!editable}
+                items={items ?? []}
+                // A counter sale offers goods for both animals (the owner of a dog may buy cat food), but grooming only for this pet's.
+                patient={sale ? undefined : { species: visit.pet.species, ...weight }}
+                allowCustom
+                showDates={!!visit.hospitalized_at}
+                quickServices={!sale}
+                petSpecies={visit.pet.species}
+                counterSale={sale}
+                reminders={sale ? { today, lines: reminderLines } : undefined}
+                emptyText={sale ? "Nothing on the bill yet. Search for an item below or scan its barcode." : "The vet did not bill anything. Add items from the price list."}
+                note={
+                  sale
+                    ? "The pencil changes a line's quantity or discount."
+                    : "Items added here, e.g. food bought at the counter, go on the same bill. The pencil changes a line's quantity or discount."
+                }
+              />
+              {sale && editable && (payments ?? []).length === 0 && (
+                <div className="mt-3 flex justify-end">
+                  <CancelVisitDialog visitId={visit.id} petName={visit.pet.name} what="bill" />
+                </div>
+              )}
             </div>
+          </section>
+
+          {/* An empty counter sale has nothing to pay or close yet. */}
+          {visit.status !== "cancelled" && !(sale && editable && (items ?? []).length === 0 && (payments ?? []).length === 0) && (
+            <section className="space-y-2">
+              <h2 className="text-lg font-semibold">Payment</h2>
+              <div className="rounded-xl border bg-white p-4">
+                <PaymentPanel
+                  visitId={visit.id}
+                  status={visit.status}
+                  total={total}
+                  paid={paid}
+                  balance={cents(total - paid)}
+                  payments={payments ?? []}
+                  receiptNo={visit.receipt_no}
+                  counterSale={sale}
+                />
+              </div>
+            </section>
+          )}
+
+          {visit.status !== "cancelled" && !sale && (
+            <section className="space-y-2">
+              <h2 className="text-lg font-semibold">Next appointment</h2>
+              <div className="space-y-3 rounded-xl border bg-white p-4 text-sm">
+                {upcoming && upcoming.length > 0 && (
+                  <ul className="space-y-1">
+                    {upcoming.map((a) => (
+                      <li key={a.id}>
+                        <Link
+                          href={calendarHref({ date: beirutParts(a.scheduled_at).date, open: a.id })}
+                          className="font-medium text-primary hover:underline"
+                        >
+                          {formatLongDay(beirutParts(a.scheduled_at).date)}, {beirutParts(a.scheduled_at).time}
+                        </Link>{" "}
+                        · {a.reason} · {a.doctor?.name ? `Dr ${a.doctor.name}` : "any doctor"}{" "}
+                        <span className="text-muted-foreground">({APPOINTMENT_STATUS_LABEL[a.status].toLowerCase()})</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {suggestions.map((s) => (
+                    <Link key={s.href} href={s.href} className={buttonVariants()}>
+                      <CalendarPlusIcon /> Book: {s.label}
+                    </Link>
+                  ))}
+                  <Link href={calendarHref({ bookPet: visit.pet_id })} className={buttonVariants({ variant: "outline" })}>
+                    <CalendarPlusIcon /> {suggestions.length ? "Another date" : "Book an appointment"}
+                  </Link>
+                </div>
+              </div>
+            </section>
           )}
         </div>
-      </section>
 
-      {/* An empty counter sale has nothing to pay or close yet. */}
-      {visit.status !== "cancelled" && !(sale && editable && (items ?? []).length === 0 && (payments ?? []).length === 0) && (
-        <section className="space-y-2">
-          <h2 className="text-lg font-semibold">Payment</h2>
-          <div className="rounded-xl border bg-white p-4">
-            <PaymentPanel
-              visitId={visit.id}
-              status={visit.status}
-              total={total}
-              paid={paid}
-              balance={cents(total - paid)}
-              payments={payments ?? []}
-              receiptNo={visit.receipt_no}
-              counterSale={sale}
-            />
-          </div>
-        </section>
-      )}
-
-      {visit.status !== "cancelled" && !sale && (
-        <section className="space-y-2">
-          <h2 className="text-lg font-semibold">Next appointment</h2>
-          <div className="space-y-3 rounded-xl border bg-white p-4 text-sm">
-            {upcoming && upcoming.length > 0 && (
-              <ul className="space-y-1">
-                {upcoming.map((a) => (
-                  <li key={a.id}>
-                    <Link
-                      href={calendarHref({ date: beirutParts(a.scheduled_at).date, open: a.id })}
-                      className="font-medium text-primary hover:underline"
-                    >
-                      {formatLongDay(beirutParts(a.scheduled_at).date)}, {beirutParts(a.scheduled_at).time}
-                    </Link>{" "}
-                    · {a.reason} · {a.doctor?.name ? `Dr ${a.doctor.name}` : "any doctor"}{" "}
-                    <span className="text-muted-foreground">({APPOINTMENT_STATUS_LABEL[a.status].toLowerCase()})</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {suggestions.map((s) => (
-                <Link key={s.href} href={s.href} className={buttonVariants()}>
-                  <CalendarPlusIcon /> Book: {s.label}
-                </Link>
-              ))}
-              <Link href={calendarHref({ bookPet: visit.pet_id })} className={buttonVariants({ variant: "outline" })}>
-                <CalendarPlusIcon /> {suggestions.length ? "Another date" : "Book an appointment"}
-              </Link>
-            </div>
-          </div>
-        </section>
-      )}
+        {petReminders && (
+          // Level with the bill's card, which has its heading above it.
+          <aside className={sale ? "lg:pt-9" : ""}>
+            <RemindersDue petId={visit.pet_id} reminders={petReminders} today={today} title="Upcoming reminders" />
+          </aside>
+        )}
+      </div>
     </div>
   );
 }

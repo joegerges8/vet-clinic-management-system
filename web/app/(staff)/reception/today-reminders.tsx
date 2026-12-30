@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { checkInAppointment } from "@/app/appointment-actions";
+import { dismissReminder, restoreReminder } from "@/app/reminder-actions";
 import { BookingDialog } from "@/components/appointment-dialogs";
 import { PetFace, speciesLabel } from "@/components/pet-face";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -18,7 +19,6 @@ import type { DueReminder } from "@/lib/reminders";
 import { dueTodayMessage, whatsappHref, type ClinicContact } from "@/lib/whatsapp";
 
 import { openVisit } from "../customers/visit-actions";
-import { dismissReminder, restoreReminder } from "./reminder-actions";
 
 /** Rows shown before the rest are folded away. */
 const VISIBLE_COUNT = 2;
