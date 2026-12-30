@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDaysIcon, LogInIcon, PhoneIcon, PlusIcon } from "lucide-react";
+import { CalendarDaysIcon, ChevronDownIcon, LogInIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -10,20 +10,40 @@ import { checkInAppointment } from "@/app/appointment-actions";
 import { BookingDialog } from "@/components/appointment-dialogs";
 import { PetFace, speciesLabel } from "@/components/pet-face";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { WhatsAppIcon } from "@/components/whatsapp-icon";
 import { calendarHref, suggestTime } from "@/lib/appointments";
 import type { Doctor } from "@/lib/board";
-import { formatPhone } from "@/lib/format";
+import { formatLocalPhone } from "@/lib/format";
 import type { DueReminder } from "@/lib/reminders";
+import { dueTodayMessage, whatsappHref, type ClinicContact } from "@/lib/whatsapp";
 
 import { openVisit } from "../customers/visit-actions";
+import { dismissReminder, restoreReminder } from "./reminder-actions";
+
+/** Rows shown before the rest are folded away. */
+const VISIBLE_COUNT = 2;
 
 /** Pets with a vaccine or deworming due today, on reception home: pet, customer, what is due, phone and Check in. */
-export function TodayReminders({ reminders, doctors, today }: { reminders: DueReminder[]; doctors: Doctor[]; today: string }) {
+export function TodayReminders({
+  reminders,
+  doctors,
+  today,
+  clinic,
+}: {
+  reminders: DueReminder[];
+  doctors: Doctor[];
+  today: string;
+  clinic: ClinicContact;
+}) {
   const router = useRouter();
   const [booking, setBooking] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [, startTransition] = useTransition();
   const waiting = reminders.filter((r) => r.status === "due").length;
+  const hiddenCount = Math.max(reminders.length - VISIBLE_COUNT, 0);
+  const shown = expanded ? reminders : reminders.slice(0, VISIBLE_COUNT);
 
   function checkIn(r: DueReminder) {
     setPendingId(r.petId);
@@ -42,6 +62,45 @@ export function TodayReminders({ reminders, doctors, today }: { reminders: DueRe
         toast.error("The customer could not be checked in. Check the connection and try again.");
       } finally {
         setPendingId(null);
+      }
+    });
+  }
+
+  function undoRemove(r: DueReminder) {
+    startTransition(async () => {
+      try {
+        const result = await restoreReminder(r.petId, today);
+        if ("error" in result) {
+          toast.error(result.error);
+          return;
+        }
+        router.refresh();
+      } catch {
+        toast.error("The reminder could not be put back. Check the connection and try again.");
+      }
+    });
+  }
+
+  function remove(r: DueReminder) {
+    setPendingId(r.petId);
+    setRemoving(true);
+    startTransition(async () => {
+      try {
+        const result = await dismissReminder(r.petId, today);
+        if ("error" in result) {
+          toast.error(result.error);
+          return;
+        }
+        toast.success(`Reminder for ${r.petName} deleted.`, {
+          duration: 10_000,
+          action: { label: "Undo", onClick: () => undoRemove(r) },
+        });
+        router.refresh();
+      } catch {
+        toast.error("The reminder could not be deleted. Check the connection and try again.");
+      } finally {
+        setPendingId(null);
+        setRemoving(false);
       }
     });
   }
@@ -68,8 +127,8 @@ export function TodayReminders({ reminders, doctors, today }: { reminders: DueRe
       {reminders.length === 0 ? (
         <p className="pt-3 pb-1 text-sm text-muted-foreground">No vaccines or deworming due today.</p>
       ) : (
-        <ul className="mt-3 divide-y border-t">
-          {reminders.map((r) => (
+        <ul id="today-reminders-list" className="mt-3 divide-y border-t">
+          {shown.map((r) => (
             <li
               key={r.petId}
               className={`flex flex-wrap items-center gap-x-3 gap-y-2 py-2 last:pb-0 ${r.status === "due" ? "" : "text-muted-foreground"}`}
@@ -82,24 +141,54 @@ export function TodayReminders({ reminders, doctors, today }: { reminders: DueRe
                 <span className="block truncate text-sm text-muted-foreground">{r.reason}</span>
               </Link>
               {r.phone !== "0" ? (
-                <a href={`tel:${r.phone}`} className="inline-flex items-center gap-1.5 text-sm tabular-nums hover:underline">
-                  <PhoneIcon className="size-3.5 text-muted-foreground" /> {formatPhone(r.phone)}
+                <a
+                  // Someone who already came needs no reminder: their chat opens empty.
+                  href={whatsappHref(r.phone, r.status === "checked_in" ? undefined : dueTodayMessage(r, clinic))}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={`Message ${r.ownerName} on WhatsApp`}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#25D366] px-3 text-sm font-bold text-white tabular-nums transition-colors hover:bg-[#1EBE5A]"
+                >
+                  <WhatsAppIcon className="size-5" /> {formatLocalPhone(r.phone)}
                 </a>
               ) : (
                 <span className="text-sm text-muted-foreground">No phone</span>
               )}
               {r.status === "due" ? (
                 <Button variant="secondary" size="lg" className="font-semibold" onClick={() => checkIn(r)} disabled={pendingId !== null}>
-                  <LogInIcon /> {pendingId === r.petId ? "Checking in…" : "Check in"}
+                  <LogInIcon /> {pendingId === r.petId && !removing ? "Checking in…" : "Check in"}
                 </Button>
               ) : (
                 <span className="rounded-full border px-2 py-0.5 text-xs font-medium">
                   {r.status === "checked_in" ? "Checked in" : "No-show"}
                 </span>
               )}
+              <Button
+                variant="destructive"
+                size="icon-lg"
+                aria-label={`Delete the reminder for ${r.petName}`}
+                title="Delete reminder"
+                onClick={() => remove(r)}
+                disabled={pendingId !== null}
+              >
+                <Trash2Icon />
+              </Button>
             </li>
           ))}
         </ul>
+      )}
+
+      {hiddenCount > 0 && (
+        <Button
+          variant="ghost"
+          className="mt-2 w-full"
+          aria-expanded={expanded}
+          aria-controls="today-reminders-list"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "Show less" : `Show ${hiddenCount} more`}
+          <ChevronDownIcon className={`transition-transform ${expanded ? "rotate-180" : ""}`} />
+        </Button>
       )}
 
       {booking && (

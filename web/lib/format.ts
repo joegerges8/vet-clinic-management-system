@@ -47,6 +47,15 @@ export function formatPhone(phone: string | null | undefined): string {
 }
 
 /**
+ * The way it is dialled in Lebanon: "+96171123456" → "71123456", "+9613123456" → "03123456".
+ * Other countries are returned as stored.
+ */
+export function formatLocalPhone(phone: string): string {
+  const lebanon = /^\+961(\d{7,8})$/.exec(phone);
+  return lebanon ? lebanon[1].padStart(8, "0") : phone;
+}
+
+/**
  * Prepares what was typed in the search box for search_owners.
  * Phones are stored as +961…, but staff type them the local way ("03 123 456"),
  * so a phone-looking query loses its leading 0 (local) or 00 (international)

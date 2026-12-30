@@ -52,7 +52,10 @@ function isSuperseded(v: Dose, doses: Dose[]): boolean {
   );
 }
 
-/** What is due today: the doses recorded with that due date, together with the imported recalls of the day. */
+/**
+ * What is due today: the doses recorded with that due date, together with the imported recalls of the day.
+ * Leaves out the pets reception deleted from the list.
+ */
 export async function loadDueToday(
   supabase: SupabaseClient<Database>,
   today: string,
@@ -71,7 +74,7 @@ export async function loadDueToday(
   const petIds = [...new Set([...due.map((v) => v.pet_id), ...recalls.map((r) => r.petId)])];
   if (petIds.length === 0) return [];
 
-  const [doses, visits, living] = await Promise.all([
+  const [doses, visits, living, dismissed] = await Promise.all([
     supabase.from("vaccinations").select(DOSE_COLUMNS).in("pet_id", petIds),
     supabase
       .from("visits")
@@ -81,15 +84,18 @@ export async function loadDueToday(
       .eq("counter_sale", false)
       .neq("status", "cancelled"),
     supabase.from("pets").select("id").in("id", petIds).is("deceased_at", null),
+    supabase.from("dismissed_reminders").select("pet_id").eq("due_date", today),
   ]);
-  const failed = doses.error ?? visits.error ?? living.error;
+  const failed = doses.error ?? visits.error ?? living.error ?? dismissed.error;
   if (failed) throw new Error(`Today's reminders could not be loaded: ${failed.message}`);
   const cameToday = new Set(visits.data?.map((v) => v.pet_id));
   const alive = new Set(living.data?.map((p) => p.id));
 
+  const deleted = new Set(dismissed.data?.map((d) => d.pet_id));
+
   const byPet = new Map<string, DueReminder>();
   for (const r of recalls) {
-    if (!alive.has(r.petId)) continue;
+    if (!alive.has(r.petId) || deleted.has(r.petId)) continue;
     const known = byPet.get(r.petId);
     if (known) {
       if (!known.reason.includes(r.reason)) known.reason += ` · ${r.reason}`;
@@ -110,7 +116,7 @@ export async function loadDueToday(
 
   for (const v of due) {
     const owner = v.pet.owner;
-    if (!owner || isSuperseded(v, doses.data ?? [])) continue;
+    if (!owner || deleted.has(v.pet_id) || isSuperseded(v, doses.data ?? [])) continue;
     const name = (v.next_vaccine_name ?? v.vaccine_name).trim();
     // The item due next decides; an old paper record (no item) is a vaccine. Same rule as the WhatsApp message.
     const isVaccine = (v.next?.type ?? v.item?.type ?? "vaccine") === "vaccine";

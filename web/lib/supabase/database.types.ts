@@ -317,6 +317,43 @@ export type Database = {
           },
         ]
       }
+      dismissed_reminders: {
+        Row: {
+          created_at: string
+          dismissed_by: string | null
+          due_date: string
+          pet_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dismissed_by?: string | null
+          due_date: string
+          pet_id: string
+        }
+        Update: {
+          created_at?: string
+          dismissed_by?: string | null
+          due_date?: string
+          pet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dismissed_reminders_dismissed_by_fkey"
+            columns: ["dismissed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dismissed_reminders_pet_id_fkey"
+            columns: ["pet_id"]
+            isOneToOne: false
+            referencedRelation: "pets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       doctors: {
         Row: {
           active: boolean

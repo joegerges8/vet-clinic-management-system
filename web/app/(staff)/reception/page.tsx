@@ -51,7 +51,7 @@ async function Today() {
   await io(); // the date is read below: keep it out of the prerender
   const today = todayInBeirut();
   const dayStart = startOfDayInBeirut(today);
-  const [doctors, { data }] = await Promise.all([
+  const [doctors, { data }, { data: clinic }] = await Promise.all([
     loadDoctors(supabase),
     supabase
       .from("appointments")
@@ -60,13 +60,19 @@ async function Today() {
       .lt("scheduled_at", startOfDayInBeirut(addDays(today, 1)))
       .neq("status", "cancelled")
       .order("scheduled_at"),
+    supabase.from("clinic_settings").select("name, phone").maybeSingle(),
   ]);
   const all = (data ?? []).map(toCalendarAppointment);
   const booked = all.filter((a) => !isRecall(a));
   const reminders = await loadDueToday(supabase, today, dayStart, all.filter(isRecall));
   return (
     <div className="space-y-6">
-      <TodayReminders reminders={reminders} doctors={doctors} today={today} />
+      <TodayReminders
+        reminders={reminders}
+        doctors={doctors}
+        today={today}
+        clinic={{ name: clinic?.name || "Vet Clinic", phone: clinic?.phone ?? null }}
+      />
       {booked.length > 0 && <TodayAppointments appointments={booked} doctors={doctors} today={today} />}
     </div>
   );

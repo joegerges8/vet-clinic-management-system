@@ -7,11 +7,12 @@ import { notFound } from "next/navigation";
 import { PetFace } from "@/components/pet-face";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ACTIVE_APPOINTMENT, APPOINTMENT_STATUS_CLASS, APPOINTMENT_STATUS_LABEL, beirutParts, calendarHref, formatLongDay } from "@/lib/appointments";
 import { getStaff } from "@/lib/auth";
 import { startOfDayInBeirut } from "@/lib/board";
 import { formatDate, formatMoney, formatPhone, formatTime } from "@/lib/format";
+import { stayDay } from "@/lib/hospital";
 import { isUuid } from "@/lib/owner";
 import { petAge, todayInBeirut } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
@@ -24,9 +25,13 @@ import { VisitRecord } from "../../vet/visits/[id]/patient-panel";
 import { CancelVisitDialog } from "../cancel-visit-dialog";
 import { OpenBillButton } from "../open-bill-button";
 import { OpenVisitDialog } from "../open-visit-dialog";
+import { VisitHistoryRows } from "../visit-history-rows";
 import { VisitSummaryRow } from "../visit-summary-row";
 
 export const metadata: Metadata = { title: "Customer" };
+
+/** Visits (and hospital stays) shown in the history before the older ones are folded away. */
+const RECENT_VISITS = 3;
 
 /** Customer profile: details, pets and visit history. */
 export default async function OwnerPage({ params }: PageProps<"/customers/[id]">) {
@@ -46,7 +51,7 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
     supabase
       .from("visits")
       .select(
-        "id, pet_id, status, counter_sale, reason, cancel_reason, arrived_at, pet:pets(name), doctor:doctors(name), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions), hospital_notes(day, note), invoice_items(description, qty, line_total), payments(amount)",
+        "id, pet_id, status, counter_sale, reason, cancel_reason, arrived_at, hospitalized_at, ready_at, pet:pets(name), doctor:doctors(name), consultation:consultations(weight_kg, temperature_c, diagnosis, treatment_done, notes, follow_up_days), vaccinations(vaccine_name, next_due_date), prescriptions(medication, dose, frequency, duration, route, instructions), hospital_notes(day, note), invoice_items(description, qty, line_total), payments(amount)",
       )
       .eq("owner_id", id)
       .order("arrived_at", { ascending: false })
@@ -97,6 +102,74 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
       return [v.id, { total, balance: total - paid }];
     }),
   );
+
+  // Hospital stays, newest first. A stay is part of its visit, so it is in the visit history too.
+  const stays = (visits ?? [])
+    .flatMap((v) => (v.hospitalized_at ? [{ visit: v, admittedAt: v.hospitalized_at }] : []))
+    .sort((a, b) => Date.parse(b.admittedAt) - Date.parse(a.admittedAt));
+  const now = new Date();
+
+  /** What both history tables show of a visit: its money, and the summary that opens on click. */
+  const visitView = (v: NonNullable<typeof visits>[number]) => {
+    const money = balanceOf.get(v.id);
+    const owes = (money?.balance ?? 0) > 0 && v.status !== "cancelled";
+    const canCheckout = isReception && v.status !== "waiting" && v.status !== "in_consultation" && ((money?.total ?? 0) > 0 || v.status === "hospitalized");
+    const summary = (
+      <div className="space-y-4 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[v.status]}`}>
+            {VISIT_STATUS_LABEL[v.status]}
+          </span>
+          {v.status === "cancelled" && v.cancel_reason && (
+            <span className="text-muted-foreground">{v.cancel_reason}</span>
+          )}
+        </div>
+        <div>
+          <span className="text-xs text-muted-foreground">Reason</span>
+          <p className="whitespace-pre-line">{visitReason(v.reason)}</p>
+        </div>
+        {!v.counter_sale && <VisitRecord visit={v} />}
+        {v.invoice_items.length > 0 && (
+          <div className="border-t pt-3">
+            <span className="text-xs text-muted-foreground">Bill</span>
+            <ul className="mt-1 space-y-0.5">
+              {v.invoice_items.map((item, i) => (
+                <li key={i} className="flex gap-2">
+                  <span className="min-w-0 flex-1">
+                    {item.description}
+                    {item.qty !== 1 && <span className="text-muted-foreground"> × {item.qty}</span>}
+                  </span>
+                  <span className="tabular-nums">{formatMoney(item.line_total)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 border-t pt-3">
+          <dt className="text-muted-foreground">Total</dt>
+          <dd className="text-right tabular-nums">{formatMoney(money?.total)}</dd>
+          <dt className="text-muted-foreground">Paid</dt>
+          <dd className="text-right tabular-nums">{formatMoney((money?.total ?? 0) - (money?.balance ?? 0))}</dd>
+          <dt className="font-medium">Balance</dt>
+          <dd className={`text-right font-medium tabular-nums ${owes ? "text-destructive" : ""}`}>
+            {formatMoney(money?.balance)}
+          </dd>
+        </dl>
+        {canCheckout && (
+          <Link href={`/reception/visits/${v.id}/checkout`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Open the checkout
+          </Link>
+        )}
+      </div>
+    );
+    return { money, owes, canCheckout, summary };
+  };
+
+  const unpaidAfterRecent = (list: NonNullable<typeof visits>) =>
+    list
+      .slice(RECENT_VISITS)
+      .filter((v) => v.status !== "cancelled")
+      .reduce((sum, v) => sum + Math.max(balanceOf.get(v.id)?.balance ?? 0, 0), 0);
 
   const details: [string, string | null][] = [
     ["Phone", formatPhone(owner.phone)],
@@ -272,59 +345,12 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                   <TableHead className="text-right">Balance</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
-                {visits.map((v) => {
-                  const money = balanceOf.get(v.id);
-                  const owes = (money?.balance ?? 0) > 0 && v.status !== "cancelled";
-                  const canCheckout = isReception && v.status !== "waiting" && v.status !== "in_consultation" && ((money?.total ?? 0) > 0 || v.status === "hospitalized");
-                  const summary = (
-                    <div className="space-y-4 text-sm">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[v.status]}`}>
-                          {VISIT_STATUS_LABEL[v.status]}
-                        </span>
-                        {v.status === "cancelled" && v.cancel_reason && (
-                          <span className="text-muted-foreground">{v.cancel_reason}</span>
-                        )}
-                      </div>
-                      <div>
-                        <span className="text-xs text-muted-foreground">Reason</span>
-                        <p className="whitespace-pre-line">{visitReason(v.reason)}</p>
-                      </div>
-                      {!v.counter_sale && <VisitRecord visit={v} />}
-                      {v.invoice_items.length > 0 && (
-                        <div className="border-t pt-3">
-                          <span className="text-xs text-muted-foreground">Bill</span>
-                          <ul className="mt-1 space-y-0.5">
-                            {v.invoice_items.map((item, i) => (
-                              <li key={i} className="flex gap-2">
-                                <span className="min-w-0 flex-1">
-                                  {item.description}
-                                  {item.qty !== 1 && <span className="text-muted-foreground"> × {item.qty}</span>}
-                                </span>
-                                <span className="tabular-nums">{formatMoney(item.line_total)}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 border-t pt-3">
-                        <dt className="text-muted-foreground">Total</dt>
-                        <dd className="text-right tabular-nums">{formatMoney(money?.total)}</dd>
-                        <dt className="text-muted-foreground">Paid</dt>
-                        <dd className="text-right tabular-nums">{formatMoney((money?.total ?? 0) - (money?.balance ?? 0))}</dd>
-                        <dt className="font-medium">Balance</dt>
-                        <dd className={`text-right font-medium tabular-nums ${owes ? "text-destructive" : ""}`}>
-                          {formatMoney(money?.balance)}
-                        </dd>
-                      </dl>
-                      {canCheckout && (
-                        <Link href={`/reception/visits/${v.id}/checkout`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                          Open the checkout
-                        </Link>
-                      )}
-                    </div>
-                  );
+              <VisitHistoryRows
+                visibleCount={RECENT_VISITS}
+                columns={8}
+                hiddenUnpaid={unpaidAfterRecent(visits)}
+                rows={visits.map((v) => {
+                  const { money, owes, canCheckout, summary } = visitView(v);
                   return (
                     <VisitSummaryRow
                       key={v.id}
@@ -371,11 +397,87 @@ export default async function OwnerPage({ params }: PageProps<"/customers/[id]">
                     </VisitSummaryRow>
                   );
                 })}
-              </TableBody>
+              />
             </Table>
           </div>
         ) : (
           <p className="rounded-xl border border-dashed bg-white p-4 text-sm text-muted-foreground">No visits yet.</p>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold">Hospitalization history</h2>
+        {stays.length > 0 ? (
+          <div className="rounded-xl border bg-white">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Admitted</TableHead>
+                  <TableHead>Discharged</TableHead>
+                  <TableHead>Stay</TableHead>
+                  <TableHead>Pet</TableHead>
+                  <TableHead>Reason</TableHead>
+                  <TableHead>Vet</TableHead>
+                  <TableHead>Latest note</TableHead>
+                  <TableHead className="text-right">Balance</TableHead>
+                </TableRow>
+              </TableHeader>
+              <VisitHistoryRows
+                visibleCount={RECENT_VISITS}
+                columns={8}
+                noun="stay"
+                hiddenUnpaid={unpaidAfterRecent(stays.map((s) => s.visit))}
+                rows={stays.map(({ visit: v, admittedAt }) => {
+                  const { money, owes, summary } = visitView(v);
+                  const staying = v.status === "hospitalized";
+                  const dischargedAt = staying ? null : v.ready_at;
+                  const days = staying ? stayDay(admittedAt, now) : dischargedAt ? stayDay(admittedAt, new Date(dischargedAt)) : null;
+                  const lastNote = [...v.hospital_notes].sort((a, b) => b.day.localeCompare(a.day))[0]?.note;
+                  return (
+                    <VisitSummaryRow
+                      key={v.id}
+                      title={`${v.pet?.name ?? "Pet"} · Hospitalization — ${formatDate(admittedAt)}`}
+                      description={`${dischargedAt ? `Discharged ${formatDate(dischargedAt)}` : VISIT_STATUS_LABEL[v.status]}${v.doctor?.name ? ` · Dr ${v.doctor.name}` : ""}`}
+                      summary={summary}
+                    >
+                      <TableCell className="whitespace-nowrap">
+                        {formatDate(admittedAt)}
+                        <span className="ml-1 text-xs text-muted-foreground">{formatTime(admittedAt)}</span>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {dischargedAt ? (
+                          <>
+                            {formatDate(dischargedAt)}
+                            <span className="ml-1 text-xs text-muted-foreground">{formatTime(dischargedAt)}</span>
+                          </>
+                        ) : (
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${VISIT_STATUS_CLASS[v.status]}`}>
+                            {staying ? "Still here" : VISIT_STATUS_LABEL[v.status]}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {days === null ? <span className="text-muted-foreground">—</span> : staying ? `Day ${days}` : `${days} ${days === 1 ? "day" : "days"}`}
+                      </TableCell>
+                      <TableCell className="font-medium">{v.pet?.name}</TableCell>
+                      <TableCell className="max-w-40 truncate" title={visitReason(v.reason)}>
+                        {visitReason(v.reason)}
+                      </TableCell>
+                      <TableCell>{v.doctor?.name ? `Dr ${v.doctor.name}` : <span className="text-muted-foreground">—</span>}</TableCell>
+                      <TableCell className="max-w-48 truncate" title={lastNote}>
+                        {lastNote || <span className="text-muted-foreground">—</span>}
+                      </TableCell>
+                      <TableCell className={`text-right tabular-nums ${owes ? "font-medium text-destructive" : ""}`}>
+                        {formatMoney(money?.balance)}
+                      </TableCell>
+                    </VisitSummaryRow>
+                  );
+                })}
+              />
+            </Table>
+          </div>
+        ) : (
+          <p className="rounded-xl border border-dashed bg-white p-4 text-sm text-muted-foreground">No hospital stays.</p>
         )}
       </section>
 
