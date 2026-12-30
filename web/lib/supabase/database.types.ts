@@ -385,10 +385,12 @@ export type Database = {
       expenses: {
         Row: {
           amount: number
+          at_reception: boolean
           category: string
           created_at: string
           created_by: string | null
           description: string | null
+          from_cash_box: boolean
           id: string
           recurring_expense_id: string | null
           spent_on: string
@@ -398,10 +400,12 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount: number
+          at_reception?: boolean
           category: string
           created_at?: string
           created_by?: string | null
           description?: string | null
+          from_cash_box?: boolean
           id?: string
           recurring_expense_id?: string | null
           spent_on?: string
@@ -410,10 +414,12 @@ export type Database = {
         }
         Update: {
           amount?: number
+          at_reception?: boolean
           category?: string
           created_at?: string
           created_by?: string | null
           description?: string | null
+          from_cash_box?: boolean
           id?: string
           recurring_expense_id?: string | null
           spent_on?: string

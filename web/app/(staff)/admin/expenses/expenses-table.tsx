@@ -44,6 +44,8 @@ export type ExpenseRow = {
   amount: number;
   staff_member_id: string | null;
   recurring_expense_id: string | null;
+  /** Entered by reception on its daily expenses page. */
+  at_reception: boolean;
 };
 
 /** An expense that comes back on the 1st of every month. */
@@ -210,6 +212,9 @@ export function ExpensesTable({
                     <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-normal text-primary">
                       <RepeatIcon className="size-3" /> Monthly
                     </span>
+                  )}
+                  {e.at_reception && (
+                    <span className="ml-2 rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-normal text-zinc-700">Reception</span>
                   )}
                 </td>
                 <td className="max-w-72 truncate px-4 py-2 text-muted-foreground">{e.description || "—"}</td>

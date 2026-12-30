@@ -7,6 +7,7 @@ export const EXPENSE_CATEGORIES = [
   "electricity",
   "water",
   "internet_phone",
+  "stock",
   "supplies",
   "maintenance",
   "other",
@@ -19,6 +20,7 @@ export const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
   electricity: "Electricity",
   water: "Water",
   internet_phone: "Internet & phone",
+  stock: "Supplier goods",
   supplies: "Supplies",
   maintenance: "Maintenance",
   other: "Other",
@@ -50,6 +52,15 @@ export const expenseSchema = z.object({
   repeat: z.boolean(),
 });
 export type ExpenseInput = z.input<typeof expenseSchema>;
+
+/** An expense entered at reception, always dated today: written in their own words, without a kind. */
+export const dailyExpenseSchema = z.object({
+  description: z.string().trim().min(1, "Enter what the expense is.").max(200, "Keep it under 200 characters."),
+  amount: expenseSchema.shape.amount,
+  /** Paid with cash from the box: taken off the day's cash. */
+  fromCashBox: z.boolean(),
+});
+export type DailyExpenseInput = z.input<typeof dailyExpenseSchema>;
 
 /** "YYYY-MM" is a real month. */
 export const isMonth = (v: unknown): v is string => typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);

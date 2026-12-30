@@ -1,6 +1,6 @@
 "use client";
 
-import { BedDouble, CalendarDays, ClipboardList, PawPrint, Tags, Users, type LucideIcon } from "lucide-react";
+import { Banknote, BedDouble, CalendarDays, ClipboardList, PawPrint, Tags, Users, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -20,6 +20,8 @@ const NAV: Record<"reception" | "vet", Item[]> = {
     { href: "/reception/calendar", label: "Calendar", icon: CalendarDays },
     { href: "/customers", label: "Customers", icon: Users },
     { href: "/reception/prices", label: "Price list", icon: Tags },
+    { href: "/reception/expenses", label: "Daily expenses", icon: Wallet },
+    { href: "/reception/cash", label: "Daily cash", icon: Banknote },
   ],
   vet: [
     { href: "/vet", label: "Patients", icon: PawPrint },

@@ -24,6 +24,8 @@ export type ExpenseResult = { ok: true } | { error: string; field?: keyof Expens
 function refresh() {
   revalidatePath("/admin/expenses");
   revalidatePath("/admin");
+  revalidatePath("/reception/expenses");
+  revalidatePath("/reception/cash");
 }
 
 type Template = {

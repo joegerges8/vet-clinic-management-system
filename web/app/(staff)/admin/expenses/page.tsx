@@ -33,7 +33,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/admin/e
   const [{ data, error }, { data: staff, error: staffError }, { data: monthly, error: monthlyError }] = await Promise.all([
     supabase
       .from("expenses")
-      .select("id, spent_on, category, description, amount, staff_member_id, recurring_expense_id")
+      .select("id, spent_on, category, description, amount, staff_member_id, recurring_expense_id, at_reception")
       .gte("spent_on", `${month}-01`)
       .lt("spent_on", `${addMonths(month, 1)}-01`)
       .order("spent_on", { ascending: false })

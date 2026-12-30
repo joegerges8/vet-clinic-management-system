@@ -364,3 +364,68 @@ export async function loadReport(
     newPets: newPets.count ?? 0,
   };
 }
+
+export type DayMoney = {
+  /** Bills of the visits and counter sales that arrived in the period, cancelled ones left out. */
+  sales: number;
+  /** Payments taken in the period (for any visit), oldest first. */
+  payments: {
+    id: string;
+    visit_id: string;
+    amount: number;
+    method: PaymentMethod;
+    reference: string | null;
+    paid_at: string;
+    visit: { receipt_no: string | null } | null;
+  }[];
+  /** Expenses entered at reception that day, oldest first. */
+  expenses: { id: string; description: string | null; amount: number; from_cash_box: boolean }[];
+};
+
+/**
+ * Sales and payments of [from, to) for reception's daily cash page, counted as in loadReport, and the expenses
+ * reception entered on `day`. The admin's own expenses (salaries, rent...) are left out, for admins too.
+ */
+export async function loadDayMoney(
+  supabase: Client,
+  period: { from: string; to: string; day: string },
+): Promise<DayMoney> {
+  const [visits, payments, expenses] = await Promise.all([
+    allRows<{ invoice_items: { line_total: number | null }[] }>((from, to) =>
+      supabase
+        .from("visits")
+        .select("id, invoice_items(line_total)")
+        .neq("status", "cancelled")
+        .gte("arrived_at", period.from)
+        .lt("arrived_at", period.to)
+        .order("arrived_at")
+        .order("id")
+        .range(from, to),
+    ),
+    allRows<DayMoney["payments"][number]>((from, to) =>
+      supabase
+        .from("payments")
+        .select("id, visit_id, amount, method, reference, paid_at, visit:visits(receipt_no)")
+        .gte("paid_at", period.from)
+        .lt("paid_at", period.to)
+        .order("paid_at")
+        .order("id")
+        .range(from, to),
+    ),
+    allRows<DayMoney["expenses"][number]>((from, to) =>
+      supabase
+        .from("expenses")
+        .select("id, description, amount, from_cash_box")
+        .eq("at_reception", true)
+        .eq("spent_on", period.day)
+        .order("created_at")
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
+  return {
+    sales: cents(visits.reduce((sum, v) => sum + v.invoice_items.reduce((s, i) => s + (i.line_total ?? 0), 0), 0)),
+    payments,
+    expenses,
+  };
+}
